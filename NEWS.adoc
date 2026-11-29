@@ -741,6 +741,9 @@ https://github.com/networkupstools/nut/milestone/13
       PR #3610]
     * `apc` subdriver: exposed `ambient.temperature` from universal I/O
       sensors used with APC Network Management Card 3. [issue #3250, PR #3605]
+    * The Socomec `netvision` subdriver now reports the present input voltage
+      for each line on single-phase and three-phase units. Earlier versions
+      reported the lowest voltage seen in the preceding minute. [PR #3884]
     * Extended the XPPC-MIB subdriver (enterprise 935) to expose
       `battery.runtime`, `battery.voltage`, `input.frequency`,
       `output.voltage.nominal` and `ups.firmware.aux` from Phoenixtec

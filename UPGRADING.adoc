@@ -152,6 +152,12 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   This was revised to follow the new common setting `reconnect_max_tries`,
   which defaults to trying indefinitely now. [#3541]
 
+- With the Socomec `netvision` mapping, `input.voltage` and the three-phase
+  `input.L1-N.voltage`, `input.L2-N.voltage` and `input.L3-N.voltage`
+  now carry the present reading. A low-voltage alert using these variables
+  can clear when voltage recovers, before the previous one-minute minimum
+  would have cleared. [PR #3884]
+
 - Deployments using `nutdrv_qx` driver with `cypress` subdriver may be impacted
   by a fix which added a special quirk, enabled by default for devices with
   USB ID `0665:5161` (Belkin, Voltronic, VOLT Polska), to drain stale bytes
