@@ -754,6 +754,9 @@ https://github.com/networkupstools/nut/milestone/13
     * Mapped `standby(8)` from XPPC output status to `OL` rather than `OFF`,
       because line-interactive devices use it for inverter standby while their
       UPS output remains online on utility power. [issue #3512, PR #3600]
+    * The `huawei` and `cpqpower` subdrivers now report low battery (`LB`)
+      when the optional standard UPS-MIB battery status is low or depleted.
+      [PR #3889]
     * Introduced `voltronic` subdriver for Voltronic enterprise 43943 UPSes,
       developed and tested against a PowerShield Centurion RT 1000VA
       (PSCERT1000) with a PSSNMPV4 card running firmware 1.1.8.C. [issue #3478,
