@@ -729,6 +729,9 @@ https://github.com/networkupstools/nut/milestone/13
       standard mappings, but publish no vendor values. [issue #3779]
 
  - `snmp-ups` driver updates:
+    * The `cyberpower` subdriver now sends `shutdown.stayoff` to the
+      graceful turn-off control. It previously sent an unsupported value
+      to the turn-on control. [PR #3890]
     * The `huawei` subdriver now reports output real power and power factor
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.
