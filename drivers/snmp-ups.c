@@ -3754,10 +3754,10 @@ static bool_t read_alarm_group(const char *group)
 	if (!active_alarms) {
 		if (!complete)
 			return FALSE;
-		active_alarms = xcalloc(n, sizeof(*active_alarms));
+		active_alarms = (bool_t *)xcalloc(n, sizeof(*active_alarms));
 	}
 
-	seen = xcalloc(n, sizeof(*seen));
+	seen = (bool_t *)xcalloc(n, sizeof(*seen));
 	if (complete) {
 		complete = walk_alarm_descriptions(group, seen, &rows, &text_rows);
 		/* Rows may have appeared or cleared between reading the count
