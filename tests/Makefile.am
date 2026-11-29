@@ -310,7 +310,7 @@ dstate_poll_test_CFLAGS = $(driver_methods_utest_CFLAGS)
 dstate_poll_test_DEPENDENCIES = $(driver_methods_utest_LDADD) $(top_srcdir)/drivers/dstate.c
 
 if WITH_SNMP
-SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c
+SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c apc-mib.c
 
 LINKED_SOURCE_FILES += $(SNMP_UPS_TEST_DRIVER_SOURCES)
 
