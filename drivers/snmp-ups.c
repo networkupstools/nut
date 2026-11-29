@@ -183,7 +183,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.42"
+#define DRIVER_VERSION	"1.43"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -2492,7 +2492,7 @@ void set_delays(void)
 	else
 		ondelay = -1;
 
-	if (getval(SU_VAR_OFFDELAY))
+	if (getval(SU_VAR_OFFDELAY) && su_find_info("ups.delay.shutdown"))
 		offdelay = atoi(getval(SU_VAR_OFFDELAY));
 	else
 		offdelay = -1;
@@ -2574,6 +2574,7 @@ static snmp_info_t *instantiate_info(snmp_info_t *info_template, snmp_info_t *ne
 	new_instance->dfl = info_template->dfl;
 	new_instance->flags = info_template->flags;
 	new_instance->oid2info = info_template->oid2info;
+	new_instance->cmd_arg = info_template->cmd_arg;
 
 	upsdebugx(2, "instantiate_info: template instantiated");
 	return new_instance;
@@ -3915,6 +3916,37 @@ bool_t su_ups_get(snmp_info_t *su_info_p)
 	return status;
 }
 
+/* Parse the numeric argument for an instant command. */
+static int su_parse_cmd_arg(const snmp_info_t *entry, const char *arg, long *value)
+{
+	long fixed;
+
+	if (arg == NULL && entry->cmd_arg == SU_CMD_ARG_OFFDELAY)
+		arg = getval(SU_VAR_OFFDELAY);
+	if (arg == NULL)
+		arg = entry->dfl;
+
+	if (!str_to_long(arg, value, 10)) {
+		upsdebugx(1, "%s: invalid numeric argument for %s: %s",
+			__func__, entry->info_type, NUT_STRARG(arg));
+		return STAT_INSTCMD_CONVERSION_FAILED;
+	}
+
+	if (entry->cmd_arg == SU_CMD_ARG_FIXED
+	&& (!str_to_long(entry->dfl, &fixed, 10) || *value != fixed)) {
+		upsdebugx(1, "%s: %s requires %s", __func__, entry->info_type, NUT_STRARG(entry->dfl));
+		return STAT_INSTCMD_INVALID;
+	}
+
+	if (entry->cmd_arg == SU_CMD_ARG_OFFDELAY && (*value < 0 || *value > INT32_MAX)) {
+		upsdebugx(1, "%s: delay outside the Integer32 range for %s: %ld",
+			__func__, entry->info_type, *value);
+		return STAT_INSTCMD_INVALID;
+	}
+
+	return STAT_INSTCMD_HANDLED;
+}
+
 /* Common function for setting OIDs, from a NUT variable name,
  * used by su_setvar() and su_instcmd()
  * Params:
@@ -4195,6 +4227,12 @@ static int su_setOID(int mode, const char *varname, const char *val)
 		return (mode==SU_MODE_INSTCMD ? (int)STAT_INSTCMD_UNKNOWN : (int)STAT_SET_UNKNOWN);
 	}
 
+	/* A fixed action or timed command must go through its command argument checks. */
+	if (mode == SU_MODE_SETVAR && su_info_p->cmd_arg != SU_CMD_ARG_DEFAULT) {
+		retval = STAT_SET_INVALID;
+		goto cleanup;
+	}
+
 	/* set value into the device, using the provided one, or the default one otherwise */
 	if (mode==SU_MODE_INSTCMD) {
 		/* Sanity check: commands should either have a value or a default */
@@ -4221,10 +4259,9 @@ static int su_setOID(int mode, const char *varname, const char *val)
 	}
 	else {
 		if (mode==SU_MODE_INSTCMD) {
-			if ( !str_to_long(val_practical, &value, 10) ) {
-				upsdebugx(1, "%s: cannot execute command '%s': value is not a number!", __func__, varname);
-				return STAT_INSTCMD_CONVERSION_FAILED;
-			}
+			retval = su_parse_cmd_arg(su_info_p, val, &value);
+			if (retval != STAT_INSTCMD_HANDLED)
+				goto cleanup;
 		}
 		else {
 			/* non string data may imply a value lookup */

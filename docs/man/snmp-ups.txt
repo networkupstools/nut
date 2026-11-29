@@ -206,6 +206,15 @@ command. The driver attempts to send +shutdown.return+, +shutdown.reboot+,
 and +load.off.delay+ commands to the UPS in sequence, stopping after the first
 supported command.
 
+For the +eaton_pw_nm2+ and +eaton_pxg_ups+ mappings, +shutdown.return+
+requests load shedding followed by restart when utility power is available.
+Its optional argument is the delay in seconds before turning off the output.
+When the argument is omitted, including during the default shutdown sequence,
++offdelay+ supplies the delay. The default is zero seconds if +offdelay+ is
+unset. Valid delays range from 0 to 2147483647 seconds.
+Once the UPS accepts this request it cannot be canceled. Use +shutdown.stop+
+without an argument to attempt to cancel a pending +load.off.delay+ instead.
+
 include::networked_hostnames.txt[]
 
 INSTALLATION
