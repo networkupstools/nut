@@ -733,6 +733,9 @@ https://github.com/networkupstools/nut/milestone/13
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.
       [PR #3863]
+    * The `raritan-px2` subdriver now reports outlet active power (watts)
+      as `outlet.N.realpower` and apparent power (volt-amperes) as
+      `outlet.N.power`. Earlier versions exchanged these readings. [PR #3883]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings
