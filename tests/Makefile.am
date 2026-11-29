@@ -317,20 +317,29 @@ LINKED_SOURCE_FILES += $(SNMP_UPS_TEST_DRIVER_SOURCES)
 $(SNMP_UPS_TEST_DRIVER_SOURCES):
 	test -s '$@' || ln -s -f "$(top_srcdir)/drivers/$@" '$@'
 
-TESTS += snmp-ups-setvar-test
-snmp_ups_setvar_test_SOURCES = snmp-ups-setvar-test.c
-nodist_snmp_ups_setvar_test_SOURCES = $(SNMP_UPS_TEST_DRIVER_SOURCES)
-snmp_ups_setvar_test_CFLAGS = $(AM_CFLAGS) $(LIBNETSNMP_CFLAGS) -DSNMP_UPS_SETOID_TEST=1
-snmp_ups_setvar_test_LDADD = $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBNETSNMP_LIBS) -lm
-snmp_ups_setvar_test_LDFLAGS = $(AM_LDFLAGS)
+SNMP_UPS_TEST_CFLAGS = $(AM_CFLAGS) $(LIBNETSNMP_CFLAGS)
+SNMP_UPS_TEST_LDADD = $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBNETSNMP_LIBS) -lm
+SNMP_UPS_TEST_LDFLAGS = $(AM_LDFLAGS)
 if WITH_SSL
 if !WITH_OPENSSL
-  snmp_ups_setvar_test_CFLAGS += -UNETSNMP_USE_OPENSSL
+  SNMP_UPS_TEST_CFLAGS += -UNETSNMP_USE_OPENSSL
 endif !WITH_OPENSSL
-  snmp_ups_setvar_test_CFLAGS += $(LIBSSL_CFLAGS)
-  snmp_ups_setvar_test_LDADD += $(LIBSSL_LIBS)
-  snmp_ups_setvar_test_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
+  SNMP_UPS_TEST_CFLAGS += $(LIBSSL_CFLAGS)
+  SNMP_UPS_TEST_LDADD += $(LIBSSL_LIBS)
+  SNMP_UPS_TEST_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
 endif WITH_SSL
+
+TESTS += snmp-ups-setvar-test snmp-ups-alarms-test
+snmp_ups_setvar_test_SOURCES = snmp-ups-setvar-test.c
+nodist_snmp_ups_setvar_test_SOURCES = $(SNMP_UPS_TEST_DRIVER_SOURCES)
+snmp_ups_setvar_test_CFLAGS = $(SNMP_UPS_TEST_CFLAGS) -DSNMP_UPS_SETOID_TEST=1
+snmp_ups_setvar_test_LDADD = $(SNMP_UPS_TEST_LDADD)
+snmp_ups_setvar_test_LDFLAGS = $(SNMP_UPS_TEST_LDFLAGS)
+snmp_ups_alarms_test_SOURCES = snmp-ups-alarms-test.c
+nodist_snmp_ups_alarms_test_SOURCES = $(SNMP_UPS_TEST_DRIVER_SOURCES)
+snmp_ups_alarms_test_CFLAGS = $(SNMP_UPS_TEST_CFLAGS) -DSNMP_UPS_ALARMS_TEST=1
+snmp_ups_alarms_test_LDADD = $(SNMP_UPS_TEST_LDADD)
+snmp_ups_alarms_test_LDFLAGS = $(SNMP_UPS_TEST_LDFLAGS)
 endif WITH_SNMP
 
 # Exercise the actual scanner library-selection path without loading devices.

@@ -422,6 +422,10 @@ typedef struct {
 	alarms_info_t	*alarms_info;
 } mib2nut_info_t;
 
+#ifdef SNMP_UPS_ALARMS_TEST
+int snmp_ups_test_response(struct snmp_session *, struct snmp_pdu *, struct snmp_pdu **);
+#endif
+
 /* Common SNMP functions */
 void nut_snmp_init(const char *type, const char *hostname);
 void nut_snmp_cleanup(void);
