@@ -324,9 +324,10 @@ typedef struct {
 /* FIXME: use input.phases and output.phases to replace this */
 
 /* hints for su_ups_set, applicable only to rw vars */
-/* "flags" bits 18..20 */
+/* Bits 18..20 encode one SET type. Compare SU_TYPE(entry) for equality. */
 #define SU_TYPE_INT			(1UL << 18)	/* cast to int when setting value */
 #define SU_TYPE_TIME		(1UL << 19)	/* cast to int */
+#define SU_TYPE_STRING_INT		(3UL << 18)	/* NUT string length, SNMP Integer32 SET */
 #define SU_TYPE_CMD			(1UL << 20)	/* instant command */
 /* The following helper macro is used like:
  *   if (SU_TYPE(su_info_p) == SU_TYPE_CMD) { ... }

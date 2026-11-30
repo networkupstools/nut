@@ -226,6 +226,11 @@ implemented SNMP subdrivers are written:
 - raritan-pdu-mib.c
 - huawei-mib.c/h
 
+For a plain decimal NUT string that the device expects as an SNMP Integer32,
+use `ST_FLAG_STRING` with `SU_TYPE_STRING_INT` and no lookup table. The
+`info_len` field gives the maximum string length accepted by the server.
+The SET writes the integer in the same units, without applying a multiplier.
+
 To help you, above each entry in <LDRIVER>-mib.c, there is a comment that
 displays the textual OID name. For example, the following entry:
 

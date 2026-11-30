@@ -183,7 +183,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.42"
+#define DRIVER_VERSION	"1.43"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -4216,7 +4216,18 @@ static int su_setOID(int mode, const char *varname, const char *val)
 		goto cleanup;
 	}
 
-	if (su_info_p->info_flags & ST_FLAG_STRING) {
+	if (mode == SU_MODE_SETVAR && SU_TYPE(su_info_p) == SU_TYPE_STRING_INT) {
+		/* info_len is the NUT string length, not a multiplier. */
+		if (!str_to_long(val_practical, &value, 10)
+		|| value < INT32_MIN || value > INT32_MAX) {
+			upsdebugx(1, "%s: invalid Integer32 for '%s': %s",
+				__func__, varname, NUT_STRARG(val_practical));
+			retval = STAT_SET_CONVERSION_FAILED;
+			goto cleanup;
+		}
+		status = nut_snmp_set_int(su_info_p->OID, value);
+	}
+	else if (su_info_p->info_flags & ST_FLAG_STRING) {
 		status = nut_snmp_set_str(su_info_p->OID, val_practical);
 	}
 	else {
