@@ -165,6 +165,13 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+- With the `eaton_pw_nm2` and `eaton_pxg_ups` mappings, `ups.power` now
+  reports the measured total apparent power in VA. Use `ups.realpower` for
+  measured total watts. Each reading requires its corresponding XUPS total.
+  If an older card only supplies watts per phase, use `output.realpower`
+  for a single-phase output or `output.L1.realpower` through
+  `output.L3.realpower` for a three-phase output. [PR #3895]
+
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain watts or
   volt-amperes. The driver now reports those units directly. On three-phase

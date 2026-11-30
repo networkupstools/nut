@@ -733,6 +733,9 @@ https://github.com/networkupstools/nut/milestone/13
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.
       [PR #3863]
+    * The `eaton_pw_nm2` and `eaton_pxg_ups` subdrivers now report whole-UPS
+      apparent power in VA and real power in watts from the XUPS output totals.
+      This corrects the first-phase reading reported in [issue #2372]. [PR #3895]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings
