@@ -165,6 +165,10 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+- If a dashboard or alert divides Huawei `output.power.nominal` by ten
+  for a 240, 250, 280, or 300 kVA UPS, remove that adjustment. The driver
+  now reports the correct rating in volt-amperes. [PR #3896]
+
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain watts or
   volt-amperes. The driver now reports those units directly. On three-phase
