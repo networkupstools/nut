@@ -182,7 +182,7 @@ static daisychain_info_t **daisychain_info = NULL;
 mib2nut_info_t *mib2nut_info;
 /* FIXME: to be trashed */
 snmp_info_t *snmp_info;
-alarms_info_t *alarms_info;
+const alarm_table_t *alarm_table;
 /* Active alarm groups currently belong to single-UPS profiles. */
 static bool_t *active_alarms;
 static bool_t alarm_data_stale;
@@ -2340,7 +2340,7 @@ bool_t load_mib2nut(const char *mib)
 		OID_pwr_status = m2n->oid_pwr_status;
 		mibname = m2n->mib_name;
 		mibvers = m2n->mib_version;
-		alarms_info = m2n->alarms_info;
+		alarm_table = m2n->alarm_table;
 		upsdebugx(1, "%s: using %s MIB for device [%s] (host %s)",
 			__func__, mibname,
 			upsname ? upsname : device_name, device_path);
@@ -3634,9 +3634,7 @@ bool_t snmp_ups_walk(int mode)
 	return status && alarms_complete;
 }
 
-/* Both UPS-MIB and XUPS-MIB put the active alarm count at group.1.0
- * and the description OIDs at group.2.1.2.<alarm ID>. Leave room for
- * vendor-defined alarms, but bound the synchronous work in a single poll. */
+/* Leave room for vendor-defined alarms, but bound the synchronous work per poll. */
 #define MAX_ALARM_ROWS 256
 static bool_t walk_alarm_descriptions(const char *group, bool_t *seen, long *rows, bool_t *text_rows)
 {
@@ -3645,7 +3643,7 @@ static bool_t walk_alarm_descriptions(const char *group, bool_t *seen, long *row
 	size_t column_len = MAX_OID_LEN, cursor_len;
 	bool_t complete = TRUE;
 
-	snprintf(column, sizeof(column), "%s.2.1.2", group);
+	snprintf(column, sizeof(column), "%s%s", group, alarm_table->column);
 	if (!snmp_parse_oid(column, cursor, &column_len) || column_len >= MAX_OID_LEN)
 		return FALSE;
 
@@ -3695,13 +3693,24 @@ static bool_t walk_alarm_descriptions(const char *group, bool_t *seen, long *row
 		(*rows)++;
 		cursor_len = var->name_length;
 		cursor[column_len] = var->name[column_len];
-		if (var->type == ASN_OBJECT_ID && var->val.objid && var->val_len
+		if (alarm_table->value_type == ASN_OBJECT_ID && var->type == ASN_OBJECT_ID
+		 && var->val.objid && var->val_len
 		 && var->val_len % sizeof(oid) == 0) {
-			for (i = 0; alarms_info[i].OID; i++) {
+			for (i = 0; alarm_table->rules[i].id; i++) {
 				oid known[MAX_OID_LEN];
 				size_t known_len = MAX_OID_LEN;
-				if (snmp_parse_oid(alarms_info[i].OID, known, &known_len)
+				if (snmp_parse_oid(alarm_table->rules[i].id, known, &known_len)
 				 && !netsnmp_oid_equals(known, known_len, var->val.objid, var->val_len / sizeof(oid))) {
+					seen[i] = TRUE;
+					break;
+				}
+			}
+		} else if (alarm_table->value_type == ASN_INTEGER && var->type == ASN_INTEGER
+		 && var->val.integer && *var->val.integer > 0) {
+			char id[SU_INFOSIZE];
+			snprintf(id, sizeof(id), "%ld", *var->val.integer);
+			for (i = 0; alarm_table->rules[i].id; i++) {
+				if (!strcmp(alarm_table->rules[i].id, id)) {
 					seen[i] = TRUE;
 					break;
 				}
@@ -3718,7 +3727,7 @@ static bool_t walk_alarm_descriptions(const char *group, bool_t *seen, long *row
 	return FALSE;
 }
 
-/* Both MIBs specify Gauge32. Accept a non-negative integer for agents
+/* The supported MIBs specify an unsigned gauge. Accept a non-negative integer for agents
  * which report the count using the signed integer wire type. */
 static bool_t read_alarm_count(const char *count_oid, long *count)
 {
@@ -3744,9 +3753,9 @@ static bool_t read_alarm_group(const char *group)
 	bool_t complete, text_rows = FALSE;
 	bool_t *seen;
 
-	if (!alarms_info || !alarms_info[0].OID)
+	if (!alarm_table || !alarm_table->rules[0].id)
 		return FALSE;
-	while (alarms_info[n].OID)
+	while (alarm_table->rules[n].id)
 		n++;
 
 	snprintf(count_oid, sizeof(count_oid), "%s.1.0", group);
@@ -3779,10 +3788,10 @@ static bool_t read_alarm_group(const char *group)
 		if (complete || seen[i])
 			active_alarms[i] = seen[i];
 		if (active_alarms[i]) {
-			if (alarms_info[i].status_value)
-				status_set(alarms_info[i].status_value);
-			if (alarms_info[i].alarm_value)
-				alarm_set(alarms_info[i].alarm_value);
+			if (alarm_table->rules[i].status_value)
+				status_set(alarm_table->rules[i].status_value);
+			if (alarm_table->rules[i].alarm_value)
+				alarm_set(alarm_table->rules[i].alarm_value);
 		}
 	}
 	free(seen);

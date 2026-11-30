@@ -807,4 +807,6 @@ static alarms_info_t pw_alarms[] = {
 	{ NULL, NULL, NULL }
 } ;
 
-mib2nut_info_t	eaton_pw_nm2 = { "eaton_pw_nm2", PW_MIB_VERSION, NULL, PW_OID_MODEL_NAME, pw_mib, POWERWARE_SYSOID , pw_alarms };
+static const alarm_table_t pw_alarms_table = { ".2.1.2", ASN_OBJECT_ID, pw_alarms };
+
+mib2nut_info_t	eaton_pw_nm2 = { "eaton_pw_nm2", PW_MIB_VERSION, NULL, PW_OID_MODEL_NAME, pw_mib, POWERWARE_SYSOID , &pw_alarms_table };

@@ -163,6 +163,8 @@ static alarms_info_t vertiv_alarms[] = {
 	{ NULL, NULL, NULL }
 };
 
+static const alarm_table_t vertiv_alarms_table = { ".2.1.2", ASN_OBJECT_ID, vertiv_alarms };
+
 mib2nut_info_t vertiv = {
 	"vertiv",
 	VERTIV_MIB_VERSION,
@@ -170,5 +172,5 @@ mib2nut_info_t vertiv = {
 	VERTIV_ID_OID,      /* Model Name OID */
 	vertiv_mib,
 	VERTIV_BASEOID,     /* SysOID fingerprint */
-	vertiv_alarms
+	&vertiv_alarms_table
 };

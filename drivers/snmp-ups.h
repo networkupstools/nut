@@ -406,10 +406,16 @@ typedef struct {
 #define SU_ERR_RATE 100	/* only print every nth error once limiting starts */
 
 typedef struct {
-	const char * OID;
+	const char *id;           /* numeric OID or decimal integer, per table */
 	const char *status_value; /* when not NULL, set ups.status to this */
 	const char *alarm_value;  /* when not NULL, set ups.alarm to this */
 } alarms_info_t;
+
+typedef struct {
+	const char *column;       /* suffix relative to the alarm group */
+	u_char value_type;        /* wire type of the alarm identifier */
+	const alarms_info_t *rules;
+} alarm_table_t;
 
 typedef struct {
 	const char	*mib_name;
@@ -419,7 +425,7 @@ typedef struct {
 	snmp_info_t	*snmp_info;			/* pointer to the good Snmp2Nut lookup data */
 	const char	*sysOID;			/* OID to match against sysOID, aka MIB
 									 * main entry point */
-	alarms_info_t	*alarms_info;
+	const alarm_table_t *alarm_table;
 } mib2nut_info_t;
 
 #ifdef SNMP_UPS_ALARMS_TEST
@@ -505,7 +511,7 @@ extern int semistaticfreq; /* semistatic entry update frequency */
 extern mib2nut_info_t *mib2nut_info;
 /* FIXME: to be trashed */
 extern snmp_info_t *snmp_info;
-extern alarms_info_t *alarms_info;
+extern const alarm_table_t *alarm_table;
 
 /* Common daisychain structure and functions */
 

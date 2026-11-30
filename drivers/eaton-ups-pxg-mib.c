@@ -830,4 +830,6 @@ static alarms_info_t eaton_pxg_alarms[] = {
 	{ NULL, NULL, NULL }
 } ;
 
-mib2nut_info_t	eaton_pxg_ups = { "eaton_pxg_ups", EATON_PXG_MIB_VERSION, NULL, PW_OID_MODEL_NAME, eaton_pxg_mib, EATON_PXGX_SYSOID , eaton_pxg_alarms };
+static const alarm_table_t eaton_pxg_alarms_table = { ".2.1.2", ASN_OBJECT_ID, eaton_pxg_alarms };
+
+mib2nut_info_t	eaton_pxg_ups = { "eaton_pxg_ups", EATON_PXG_MIB_VERSION, NULL, PW_OID_MODEL_NAME, eaton_pxg_mib, EATON_PXGX_SYSOID , &eaton_pxg_alarms_table };
