@@ -183,7 +183,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.42"
+#define DRIVER_VERSION	"1.43"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -1541,11 +1541,20 @@ bool_t nut_snmp_get_str(const char *OID, char *buf, size_t buf_len, info_lkp_t *
 	if (pdu == NULL)
 		return FALSE;
 
-	ret = decode_str(pdu,buf,buf_len,oid2info);
-
-	if(ret == FALSE) {
-		upsdebugx(2, "[%s] unhandled ASN 0x%x received from %s",
-			upsname?upsname:device_name, pdu->variables->type, OID);
+	/* hwUpsDevicePowerRating is an INTEGER enumeration. A UPS2000
+	 * can return its capacity as a Gauge32 with the same numeric value
+	 * as an unrelated enumeration (e.g. 10 on a 10 kVA unit). */
+	if (oid2info && pdu->variables->type != ASN_INTEGER
+	&& !strcmp(OID, HUAWEI_OID_POWER_RATING)) {
+		upsdebugx(2, "[%s] ignoring Huawei power rating with ASN type 0x%x (expected INTEGER)",
+			upsname?upsname:device_name, pdu->variables->type);
+		ret = FALSE;
+	} else {
+		ret = decode_str(pdu,buf,buf_len,oid2info);
+		if (ret == FALSE) {
+			upsdebugx(2, "[%s] unhandled ASN 0x%x received from %s",
+				upsname?upsname:device_name, pdu->variables->type, OID);
+		}
 	}
 
 	snmp_free_pdu(pdu);

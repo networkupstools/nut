@@ -167,7 +167,12 @@ NOTE: In a future NUT release, the default `configure` script handling for the
 
 - If a dashboard or alert divides Huawei `output.power.nominal` by ten
   for a 240, 250, 280, or 300 kVA UPS, remove that adjustment. The driver
-  now reports the correct rating in volt-amperes. [PR #3896]
+  now reports the correct rating in volt-amperes for the documented
+  INTEGER codes. A 10 kVA UPS2000 sends Gauge32 10 for this object
+  and previously appeared to have a much larger capacity. Devices that
+  send a type other than INTEGER now omit this variable. This also
+  affects larger units if their agents send a valid code as Gauge32.
+  Adjust any alerts that require a numeric rating. [PR #3896]
 
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain watts or
