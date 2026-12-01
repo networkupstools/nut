@@ -27,15 +27,112 @@
 
 #include "vertiv-mib.h"
 
-#define VERTIV_MIB_VERSION "0.01"
+#define VERTIV_MIB_VERSION "0.02"
 
 /* Base OIDs from IS-UNITY-DP Card */
-#define VERTIV_BASEOID		".1.3.6.1.4.1.476.1.42"
 #define VERTIV_ID_OID		VERTIV_BASEOID ".2.4.2.1.4.1"
-#define VERTIV_VAL_OID		VERTIV_BASEOID ".3.9.30.1.20.1.2.1"
 #define VERTIV_ALM_OID		VERTIV_BASEOID ".3.9.20.1.10.1.2.100"
 #define VERTIV_PWRSTATUS_OID	VERTIV_BASEOID ".3.5.3"
 #define VERTIV_BEEPER_OID	VERTIV_VAL_OID ".6188"
+
+/* The basic table contains scaled display strings; the extended table pairs
+ * an integer with its decimal position and units. Both use the same point ID. */
+#define VERTIV_BASIC(column) VERTIV_BASEOID ".3.9.20.1." column ".1.2.1"
+#define VERTIV_EXTENDED(column) VERTIV_BASEOID ".3.9.30.1." column ".1.2.1"
+
+/* Accept a non-negative plain decimal and shift its point without rounding. */
+static bool_t vertiv_scale_text(char *buf, size_t size, size_t shift)
+{
+	const char *digits = "0123456789";
+	size_t whole = strspn(buf, digits), fraction = 0, move;
+	char *point = buf + whole;
+	char *start;
+
+	if (!whole)
+		return FALSE;
+	if (*point) {
+		if (*point != '.' || !(fraction = strspn(point + 1, digits))
+		 || point[fraction + 1] != '\0')
+			return FALSE;
+	}
+	if (shift) {
+		if (whole + shift >= size)
+			return FALSE;
+		move = fraction < shift ? fraction : shift;
+		if (move)
+			memmove(point, point + 1, move);
+		if (fraction > shift) {
+			point[shift] = '.';
+		} else {
+			memset(point + move, '0', shift - move);
+			point[shift] = '\0';
+		}
+	}
+	start = buf;
+	while (*start == '0' && start[1] >= '0' && start[1] <= '9')
+		start++;
+	if (start != buf)
+		memmove(buf, start, strlen(start) + 1);
+	return TRUE;
+}
+
+bool_t vertiv_get_output_power(snmp_info_t *info)
+{
+	char buf[SU_INFOSIZE], oid_buf[SU_INFOSIZE], units[8];
+	const char *id = strrchr(info->OID, '.');
+	bool_t watts = !strcmp(info->OID, VERTIV_OUTPUT_WATTS);
+	uint32_t raw, places, unit, base_unit = watts ? 4114U : 4110U;
+	unsigned int shift = 0;
+	snmp_read_result_t result;
+
+	result = nut_snmp_get_uint32(info->OID, ASN_GAUGE, &raw);
+	if (result == SNMP_READ_VALUE) {
+		snprintf(oid_buf, sizeof(oid_buf), VERTIV_EXTENDED("30") "%s", id);
+		result = nut_snmp_get_uint32(oid_buf, ASN_GAUGE, &places);
+		if (result != SNMP_READ_VALUE)
+			goto unavailable;
+		snprintf(oid_buf, sizeof(oid_buf), VERTIV_EXTENDED("60") "%s", id);
+		result = nut_snmp_get_uint32(oid_buf, ASN_INTEGER, &unit);
+		if (result != SNMP_READ_VALUE)
+			goto unavailable;
+		if (unit == base_unit + 1U) /* kW(4115) or kVA(4111) */
+			shift = 3;
+		else if (unit != base_unit)
+			goto unavailable;
+		if (places >= shift) {
+			places -= shift;
+			shift = 0;
+		} else {
+			shift -= (unsigned int)places;
+			places = 0;
+		}
+		if (!nut_snmp_format_decimal(buf, sizeof(buf), raw, places))
+			goto unavailable;
+	} else if (result == SNMP_READ_MISSING) {
+		snprintf(oid_buf, sizeof(oid_buf), VERTIV_BASIC("20") "%s", id);
+		result = nut_snmp_get_text(oid_buf, buf, sizeof(buf));
+		if (result != SNMP_READ_VALUE)
+			goto unavailable;
+		snprintf(oid_buf, sizeof(oid_buf), VERTIV_BASIC("30") "%s", id);
+		result = nut_snmp_get_text(oid_buf, units, sizeof(units));
+		if (result != SNMP_READ_VALUE)
+			goto unavailable;
+		if (!strcmp(units, watts ? "kW" : "kVA"))
+			shift = 3;
+		else if (strcmp(units, watts ? "W" : "VA"))
+			goto unavailable;
+	} else
+		goto unavailable;
+
+	if (!vertiv_scale_text(buf, sizeof(buf), shift))
+		goto unavailable;
+	su_setinfo(info, buf);
+	return TRUE;
+
+unavailable:
+	su_setinfo(info, "N/A");
+	return result != SNMP_READ_ERROR;
+}
 
 #ifdef VERTIV_WITH_IETF_BEEPER_FALLBACK
 /* May be defined in experimental builds */
@@ -116,8 +213,8 @@ static snmp_info_t vertiv_mib[] = {
 	snmp_info_default("output.voltage",          0, 0.1, VERTIV_VAL_OID ".4385", "", SU_FLAG_OK | SU_FLAG_NEGINVALID, NULL),
 	snmp_info_default("output.current",          0, 0.1, VERTIV_VAL_OID ".4204", "", SU_FLAG_OK | SU_FLAG_NEGINVALID, NULL),
 	snmp_info_default("output.frequency",        0, 0.1, VERTIV_VAL_OID ".4207", "", SU_FLAG_OK | SU_FLAG_NEGINVALID, NULL),
-	snmp_info_default("output.power",            0, 1.0, VERTIV_VAL_OID ".4208", "", SU_FLAG_OK | SU_FLAG_NEGINVALID, NULL),
-	snmp_info_default("output.power.apparent",   0, 1.0, VERTIV_VAL_OID ".4209", "", SU_FLAG_OK | SU_FLAG_NEGINVALID, NULL),
+	snmp_info_default("output.realpower",        0, 1.0, VERTIV_OUTPUT_WATTS, NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
+	snmp_info_default("output.power",            0, 1.0, VERTIV_OUTPUT_VA, NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 	snmp_info_default("output.voltage.nominal",  0, 1.0, VERTIV_VAL_OID ".4260", "", SU_FLAG_OK | SU_FLAG_STATIC, NULL),
 	snmp_info_default("output.power.nominal",    0, 1.0, VERTIV_VAL_OID ".4264", "", SU_FLAG_OK | SU_FLAG_STATIC, NULL),
 

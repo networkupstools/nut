@@ -729,6 +729,9 @@ https://github.com/networkupstools/nut/milestone/13
       standard mappings, but publish no vendor values. [issue #3779]
 
  - `snmp-ups` driver updates:
+    * The `vertiv` subdriver now reports active output power in watts as
+      `output.realpower` and apparent output power in VA as `output.power`.
+      It applies the units and decimal position reported for each reading. [PR #3901]
     * The `huawei` subdriver now reports output real power and power factor
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.

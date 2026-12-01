@@ -63,6 +63,7 @@
 /parseconf-test.log
 /parseconf-test.trs
 /raritan-px2-mib.c
+/vertiv-mib.c
 /snmp-ups-helpers.c
 /snmp-ups.c
 /snmp-ups-read-test

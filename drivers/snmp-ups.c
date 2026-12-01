@@ -1494,6 +1494,26 @@ cleanup:
 	return outcome;
 }
 
+snmp_read_result_t nut_snmp_get_text(const char *object, char *buf, size_t size)
+{
+	struct snmp_pdu *response = NULL;
+	struct variable_list *var;
+	snmp_read_result_t result = nut_snmp_get_typed(object, ASN_OCTET_STR, &response);
+
+	if (result != SNMP_READ_VALUE)
+		return result;
+	var = response->variables;
+	if (!var->val.string || !var->val_len || var->val_len >= size
+	 || memchr(var->val.string, '\0', var->val_len)) {
+		result = SNMP_READ_INVALID;
+	} else {
+		memcpy(buf, var->val.string, var->val_len);
+		buf[var->val_len] = '\0';
+	}
+	snmp_free_pdu(response);
+	return result;
+}
+
 snmp_read_result_t nut_snmp_get_uint32(const char *object, u_char type, uint32_t *value)
 {
 	struct snmp_pdu *response;
@@ -3127,12 +3147,19 @@ bool_t get_and_process_data(int mode, snmp_info_t *su_info_p)
 {
 	bool_t status;
 	bool_t px2_current = su_info_p->OID && !strcmp(su_info_p->OID, RARITAN_PX2_OID_INLET_CURRENT);
+	bool_t vertiv_output = su_info_p->OID && (!strcmp(su_info_p->OID, VERTIV_OUTPUT_WATTS)
+		|| !strcmp(su_info_p->OID, VERTIV_OUTPUT_VA));
 
 	upsdebugx(1, "%s: %s (%s)", __func__,
 		su_info_p->info_type, NUT_STRARG(su_info_p->OID));
 
 	/* ok, update this element. */
-	status = px2_current ? raritan_px2_get_input_current(su_info_p) : su_ups_get(su_info_p);
+	if (px2_current)
+		status = raritan_px2_get_input_current(su_info_p);
+	else if (vertiv_output)
+		status = vertiv_get_output_power(su_info_p);
+	else
+		status = su_ups_get(su_info_p);
 	upsdebugx(4, "%s: su_ups_get returned %d", __func__, status);
 
 	/* set stale flag if data is stale, clear if not. */
@@ -3150,7 +3177,7 @@ bool_t get_and_process_data(int mode, snmp_info_t *su_info_p)
 		}
 		dstate_dataok();
 	} else {
-		if (mode == SU_WALKMODE_INIT && !px2_current) {
+		if (mode == SU_WALKMODE_INIT && !px2_current && !vertiv_output) {
 			/* handle unsupported vars */
 			upsdebugx(4, "%s: Disabling var '%s'", __func__, su_info_p->info_type);
 			su_info_p->flags &= ~SU_FLAG_OK;

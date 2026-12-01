@@ -25,6 +25,12 @@
 #include "main.h"
 #include "snmp-ups.h"
 
+#define VERTIV_BASEOID ".1.3.6.1.4.1.476.1.42"
+#define VERTIV_VAL_OID VERTIV_BASEOID ".3.9.30.1.20.1.2.1"
+#define VERTIV_OUTPUT_WATTS VERTIV_VAL_OID ".4208"
+#define VERTIV_OUTPUT_VA VERTIV_VAL_OID ".4209"
+
 extern mib2nut_info_t	vertiv;
+bool_t vertiv_get_output_power(snmp_info_t *info);
 
 #endif /* VERTIV_PSI5_MIB_H */

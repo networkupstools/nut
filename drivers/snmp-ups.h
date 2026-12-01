@@ -438,6 +438,7 @@ typedef enum {
 #ifdef SNMP_UPS_READ_TEST
 int nut_snmp_test_response(struct snmp_pdu *request, struct snmp_pdu **response);
 #endif
+snmp_read_result_t nut_snmp_get_text(const char *object, char *buf, size_t size);
 snmp_read_result_t nut_snmp_get_uint32(const char *object, u_char type, uint32_t *value);
 bool_t nut_snmp_format_decimal(char *buf, size_t size, uint32_t value,
 	uint32_t places);
