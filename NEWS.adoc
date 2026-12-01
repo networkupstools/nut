@@ -762,6 +762,9 @@ https://github.com/networkupstools/nut/milestone/13
       from the APC ATS output phase table, which also provides
       `output.voltage` on models without the output bank table, such as
       the AP4452A. [PR #3673]
+    * The APC ATS now reports bank apparent power in
+      `outlet.group.N.power` (VA). The `apc_ats` mapping skips unsupported
+      input voltage, input and output frequency, and bank voltage readings. [PR #3902]
 
  - `upsdrvctl` tool updates:
     * Previously when looping to start a driver (and initially failing), we

@@ -172,6 +172,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   or `output.L2.powerfactor` for phase C. Use `output.L3.realpower` and
   `output.L3.powerfactor` for that phase. [PR #3863]
 
+- On APC automatic transfer switches using the `apc_ats` SNMP mapping,
+  update clients that read `outlet.group.N.realpower` to use
+  `outlet.group.N.power` for bank apparent power in VA. Existing samples
+  from the old variable also represent VA. [PR #3902]
+
 - Deployments using `usbhid-ups` with a Minuteman UPS which reports USB ID
   `05dd:a0a0` and has `productid` set in `ups.conf` used to get the
   `delta_ups-hid` subdriver. The `tripplite-hid` subdriver, which corrects
