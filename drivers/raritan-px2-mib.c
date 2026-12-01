@@ -27,10 +27,44 @@
 
 #include "raritan-px2-mib.h"
 
-#define RARITAN_PX2_MIB_VERSION  "0.41"
+#define RARITAN_PX2_MIB_VERSION  "0.42"
 
 #define RARITAN_PX2_MIB_SYSOID     ".1.3.6.1.4.1.13742.6"
 #define RARITAN_PX2_OID_MODEL_NAME ".1.3.6.1.4.1.13742.6.3.2.1.1.3.1"
+
+/* These numeric objects describe PDU 1, inlet 1, sensor rmsCurrent(1). */
+#define PX2_CURRENT_DIGITS    RARITAN_PX2_MIB_SYSOID ".3.3.4.1.7.1.1.1"
+#define PX2_CURRENT_UNIT      RARITAN_PX2_MIB_SYSOID ".3.3.4.1.6.1.1.1"
+#define PX2_CURRENT_AVAILABLE RARITAN_PX2_MIB_SYSOID ".5.2.3.1.2.1.1.1"
+
+bool_t raritan_px2_get_input_current(snmp_info_t *info)
+{
+	char buf[SU_INFOSIZE];
+	uint32_t raw, digits, setting;
+	snmp_read_result_t result;
+
+	result = nut_snmp_get_uint32(info->OID, ASN_GAUGE, &raw);
+	if (result != SNMP_READ_VALUE)
+		goto unavailable;
+	result = nut_snmp_get_uint32(PX2_CURRENT_DIGITS, ASN_GAUGE, &digits);
+	if (result != SNMP_READ_VALUE)
+		goto unavailable;
+	result = nut_snmp_get_uint32(PX2_CURRENT_UNIT, ASN_INTEGER, &setting);
+	if (result != SNMP_READ_MISSING && (result != SNMP_READ_VALUE || setting != 2)) /* amp(2) */
+		goto unavailable;
+	result = nut_snmp_get_uint32(PX2_CURRENT_AVAILABLE, ASN_INTEGER, &setting);
+	if (result != SNMP_READ_MISSING && (result != SNMP_READ_VALUE || setting != 1)) /* true(1) */
+		goto unavailable;
+
+	if (!nut_snmp_format_decimal(buf, sizeof(buf), raw, digits))
+		goto unavailable;
+	su_setinfo(info, buf);
+	return TRUE;
+
+unavailable:
+	su_setinfo(info, "N/A");
+	return result != SNMP_READ_ERROR;
+}
 
 /* info elements */
 /* FIXME: triage between status and alarms, and make it compliant! */
@@ -117,7 +151,7 @@ static snmp_info_t raritan_px2_mib[] = {
 	 * Value should be scaled by inletSensorDecimalDigits.1.1.%i
 	 * For example, if the value is 1 and inletSensorDecimalDigits is 2, then actual value is 0.01. */
 	/* measurementsInletSensorValue.1.1.rmsCurrent = Gauge32: 10 (A) */
-	snmp_info_default("input.load", 0, 0.1, ".1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("input.current", 0, 1, RARITAN_PX2_OID_INLET_CURRENT, NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 	/* measurementsInletSensorValue.1.1.rmsVoltage = Gauge32: 119 (V) */
 	snmp_info_default("input.voltage", 0, 1, ".1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.4", NULL, SU_FLAG_OK, NULL),
 	/* measurementsInletSensorValue.1.1.activePower = Gauge32: 10 (W) */
@@ -145,7 +179,7 @@ static snmp_info_t raritan_px2_mib[] = {
 	/* outletSwitchingState.1.%i = INTEGER: on(7) */
 	snmp_info_default("outlet.%i.status", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.13742.6.4.1.2.1.3.1.%i", NULL, SU_OUTLET, &raritanpx2_outlet_status_info[0]),
 	/* outletLabel.1.%i = STRING: 1 */
-	snmp_info_default("outlet.%i.id", 0, 1, ".1.3.6.1.4.1.13742.6.3.5.3.1.2.1.%i", "%i", SU_FLAG_STATIC | SU_OUTLET | SU_FLAG_OK, NULL),
+	snmp_info_default("outlet.%i.id", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.13742.6.3.5.3.1.2.1.%i", "%i", SU_FLAG_STATIC | SU_OUTLET | SU_FLAG_OK, NULL),
 
 	/* outletReceptacle.1.1 = INTEGER: receptacleNEMA520R(37) */
 	/* FIXME: need RFC and standardization

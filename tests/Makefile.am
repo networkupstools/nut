@@ -310,7 +310,7 @@ dstate_poll_test_CFLAGS = $(driver_methods_utest_CFLAGS)
 dstate_poll_test_DEPENDENCIES = $(driver_methods_utest_LDADD) $(top_srcdir)/drivers/dstate.c
 
 if WITH_SNMP
-SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c
+SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c raritan-px2-mib.c
 
 LINKED_SOURCE_FILES += $(SNMP_UPS_TEST_DRIVER_SOURCES)
 
@@ -331,6 +331,12 @@ endif !WITH_OPENSSL
   snmp_ups_setvar_test_LDADD += $(LIBSSL_LIBS)
   snmp_ups_setvar_test_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
 endif WITH_SSL
+TESTS += snmp-ups-read-test
+snmp_ups_read_test_SOURCES = snmp-ups-read-test.c
+nodist_snmp_ups_read_test_SOURCES = $(SNMP_UPS_TEST_DRIVER_SOURCES)
+snmp_ups_read_test_CFLAGS = $(snmp_ups_setvar_test_CFLAGS) -DSNMP_UPS_READ_TEST=1
+snmp_ups_read_test_LDADD = $(snmp_ups_setvar_test_LDADD)
+snmp_ups_read_test_LDFLAGS = $(snmp_ups_setvar_test_LDFLAGS)
 endif WITH_SNMP
 
 # Exercise the actual scanner library-selection path without loading devices.

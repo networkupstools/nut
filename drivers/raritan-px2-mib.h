@@ -25,6 +25,9 @@
 #include "main.h"
 #include "snmp-ups.h"
 
+#define RARITAN_PX2_OID_INLET_CURRENT ".1.3.6.1.4.1.13742.6.5.2.3.1.4.1.1.1"
+
 extern mib2nut_info_t raritan_px2;
+bool_t raritan_px2_get_input_current(snmp_info_t *info);
 
 #endif /* RARITAN_PX2_MIB_H */
