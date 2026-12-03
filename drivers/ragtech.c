@@ -221,7 +221,7 @@
 #include <time.h>
 
 #define DRIVER_NAME	"Ragtech UPS driver"
-#define DRIVER_VERSION	"0.11"
+#define DRIVER_VERSION	"0.12"
 
 upsdrv_info_t upsdrv_info = {
 	DRIVER_NAME,
@@ -1507,7 +1507,7 @@ void upsdrv_initinfo(void)
 				  "overridden by ups.conf value %g",
 				  (unsigned int)calib, iout_calib);
 		} else {
-		iout_calib = (double)calib;
+			iout_calib = (double)calib;
 			upsdebugx(1, "iout_calib from reg 0xF3 = %u", (unsigned int)calib);
 		}
 	}
