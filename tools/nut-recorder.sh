@@ -68,6 +68,24 @@ quote_alarm() {
 	}'
 }
 
+# Compare previous and current data collections, see more comments below.
+diff_dumps() {
+	diff --unchanged-line-format=' %L' --old-line-format='-%L' --new-line-format='+%L' "${TEMP_DIR}/prevDump.tmp" "${TEMP_DIR}/curDump.tmp" \
+	| awk '
+		/^ ups\.alarm:/ { retained = substr($0, 2) }
+		/^-ups\.alarm:/ { removed = 1 }
+		/^[+]ups\.alarm:/ { added = 1 }
+		/^[+]ups\.status:/ { status_changed = 1 }
+		/^[+]/ { print substr($0, 2) }
+		END {
+			if (status_changed && retained)
+				print retained
+			else if (removed && !added && !retained)
+				print "ups.alarm:"
+		}' \
+	| quote_alarm
+}
+
 # Keep the last successful upsc snapshot in its original format for diff.
 upsc "$devName" > "${TEMP_DIR}/prevDump.tmp" || exit 1
 quote_alarm < "${TEMP_DIR}/prevDump.tmp" >> "$outFile"
@@ -112,19 +130,7 @@ do
 	# Emit changed values. Repeat an unchanged description on a status change
 	# so playback can distinguish this from a clear in an older recording.
 	# Record a disappearing description explicitly.
-	dataDiff=$(diff --unchanged-line-format=' %L' --old-line-format='-%L' --new-line-format='+%L' "${TEMP_DIR}/prevDump.tmp" "${TEMP_DIR}/curDump.tmp" |
-		awk '
-			/^ ups\.alarm:/ { retained = substr($0, 2) }
-			/^-ups\.alarm:/ { removed = 1 }
-			/^[+]ups\.alarm:/ { added = 1 }
-			/^[+]ups\.status:/ { status_changed = 1 }
-			/^[+]/ { print substr($0, 2) }
-			END {
-				if (status_changed && retained)
-					print retained
-				else if (removed && !added && !retained)
-					print "ups.alarm:"
-			}' | quote_alarm)
+	dataDiff="`diff_dumps`"
 
 	# dump actual, if any
 	if [ ! -z "${dataDiff}" ]; then
