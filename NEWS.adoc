@@ -524,9 +524,9 @@ https://github.com/networkupstools/nut/milestone/13
       rule that keeps the device awake avoids it. Found and solved by
       @luizluca. [PR #3836]
     * Added the `serial_flush` setting, to choose what the driver discards
-      from the serial port every time it opens it: the input and the
-      output queues, as before (0, the default), only the input (1), only
-      the output (2) or nothing (3). The driver has not sent anything at
+      from the serial port every time it opens it: nothing (0), only the
+      input (1), only the output (2) or the input and the output queues,
+      as before (3, the default). The driver has not sent anything at
       that moment, so the output queue has nothing of its own to discard.
       It is there for a machine that stops inside that call, as reported
       for a Raspberry Pi 3. [PR #3836]

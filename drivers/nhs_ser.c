@@ -322,21 +322,34 @@
 
 /*
  * What the driver discards from the serial port at the end of openfd(),
- * after it opens and configures it ("serial_flush" in ups.conf):
+ * after it opens and configures it ("serial_flush" in ups.conf). The
+ * value is a sum: 1 stands for the input and 2 for the output.
  *
- *   0  the input and the output queues, with ser_flush_io(), which is
- *      tcflush(TCIOFLUSH). It is the default, and it is what the driver
- *      has always done.
+ *   0  nothing.
  *   1  only the input, with ser_flush_in(), which reads what has arrived
  *      and throws it away. The output queue is left alone.
  *   2  only the output queue, with tcflush(TCOFLUSH). NUT has no function
  *      of its own for this one: drivers/serial.c has ser_flush_io() for
  *      both queues and ser_flush_in() for the input.
- *   3  nothing.
+ *   3  (1 + 2) the input and the output queues, with ser_flush_io(),
+ *      which is tcflush(TCIOFLUSH). It is the default, and it is what
+ *      the driver has always done.
+ *
+ * WHAT WAS HERE: in the first version of this setting, in the same pull
+ * request, the numbers went the other way: 0 discarded both queues and
+ * was the default, 1 the input, 2 the output and 3 nothing.
+ *
+ * WHY IT CHANGED: in the review of pull request #3836 the NUT maintainer
+ * asked for the more usual numbering, in which 0 discards nothing and
+ * the values add up.
+ *
+ * WHAT IS HERE NOW: the table above. 1 and 2 kept their meaning; 0 and 3
+ * changed places, so the default is now 3. Without the setting the driver
+ * does the same as before.
  *
  * The input is what matters here: bytes that the UPS sent before the port
  * was configured, or while the DTR and RTS lines changed, could be taken
- * for the start of a packet. With 2 or 3 the driver does not lose that
+ * for the start of a packet. With 0 or 2 the driver does not lose that
  * protection altogether: ser_set_speed_nf(), which openfd() calls first,
  * makes a tcflush(TCIFLUSH) of its own that this setting does not reach,
  * upsdrv_initinfo() discards the input again after the stop requests, and
@@ -363,12 +376,12 @@
  * is what triggers it: a test script that made the same sequence of calls
  * did not stop that machine. The four values are here so that it can be
  * tested without changing the code: 1 leaves that call out, 2 makes only
- * the part of it that 1 leaves out, and 3 makes none.
+ * the part of it that 1 leaves out, and 0 makes none.
  */
-#define SERIAL_FLUSH_BOTH               0
+#define SERIAL_FLUSH_NONE               0
 #define SERIAL_FLUSH_INPUT              1
 #define SERIAL_FLUSH_OUTPUT             2
-#define SERIAL_FLUSH_NONE               3
+#define SERIAL_FLUSH_BOTH               3
 #define DEFAULT_SERIAL_FLUSH            SERIAL_FLUSH_BOTH
 
 /*
@@ -1058,8 +1071,8 @@ static int           serial_dtr = DEFAULT_SERIAL_DTR;
 static int           serial_rts = DEFAULT_SERIAL_RTS;
 
 /* What is discarded from the port every time it is opened, from
- * "serial_flush" in ups.conf: SERIAL_FLUSH_BOTH, SERIAL_FLUSH_INPUT,
- * SERIAL_FLUSH_OUTPUT or SERIAL_FLUSH_NONE; see DEFAULT_SERIAL_FLUSH. */
+ * "serial_flush" in ups.conf: SERIAL_FLUSH_NONE, SERIAL_FLUSH_INPUT,
+ * SERIAL_FLUSH_OUTPUT or SERIAL_FLUSH_BOTH; see DEFAULT_SERIAL_FLUSH. */
 static int           serial_flush = DEFAULT_SERIAL_FLUSH;
 static float         minpower = 0;
 static float         maxpower = 0;
@@ -1508,7 +1521,7 @@ static void parse_serial_options(void)
 		errno = 0;
 		endptr = NULL;
 		number = strtol(value, &endptr, 10);
-		if (errno != 0 || endptr == value || *endptr != '\0' || number < SERIAL_FLUSH_BOTH || number > SERIAL_FLUSH_NONE)
+		if (errno != 0 || endptr == value || *endptr != '\0' || number < SERIAL_FLUSH_NONE || number > SERIAL_FLUSH_BOTH)
 			fatalx(EXIT_FAILURE, "Invalid serial_flush value '%s': expected 0, 1, 2 or 3", value);
 		serial_flush = (int)number;
 	}  /* end if */
@@ -1798,7 +1811,7 @@ static TYPE_FD_SER openfd(const char *portarg, int requested_baudrate)
 			}  /* end if */
 			break;
 	}  /* end switch */
-	upsdebugx(1, "%s: serial_flush = %d (0: input and output discarded, 1: input, 2: output, 3: nothing)", __func__, serial_flush);
+	upsdebugx(1, "%s: serial_flush = %d (0: nothing discarded, 1: input, 2: output, 3: input and output)", __func__, serial_flush);
 
 	upsdebugx(1, "%s: Serial settings: %d baud, %u data bits, %s parity, %u stop bit(s), %s flow control, read timeout %u ms, send pace %u us", __func__, requested_baudrate, serial_data_bits, serial_parity, serial_stop_bits, serial_flow_control, serial_read_timeout_ms, serial_send_pace_us);
 
@@ -6212,7 +6225,7 @@ void upsdrv_makevartable(void) {
 	addvar(VAR_VALUE, "serial_send_pace_us", "Delay between transmitted bytes: 0 to 999999 us (default: 0)");
 	addvar(VAR_VALUE, "serial_dtr", "State given to the DTR line of the serial port: 0 (low) or 1 (high) (default: not set, the line is left as the system sets it)");
 	addvar(VAR_VALUE, "serial_rts", "State given to the RTS line of the serial port: 0 (low) or 1 (high); not accepted with serial_flow_control = hardware or both (default: not set, the line is left as the system sets it)");
-	addvar(VAR_VALUE, "serial_flush", "What is discarded from the serial port every time it is opened: 0 (input and output queues), 1 (input only), 2 (output only) or 3 (nothing) (default: 0)");
+	addvar(VAR_VALUE, "serial_flush", "What is discarded from the serial port every time it is opened: 0 (nothing), 1 (input only), 2 (output only) or 3 (input and output queues) (default: 3)");
 	/*
 	 * Model ratings. Each of these replaces the value that getupsinfo() has
 	 * for the UPS being monitored; see the upsinfo structure.
