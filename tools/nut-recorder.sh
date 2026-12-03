@@ -30,19 +30,19 @@ if [ -z "$1" ]; then
 	echo "$strUsage"
 	exit
 else
-	devName=$1
+	devName="$1"
 fi
 
 if [ -z "$2" ]; then
-	outFile=$DEFAULT_OUTPUT
+	outFile="$DEFAULT_OUTPUT"
 else
-	outFile=$2
+	outFile="$2"
 fi
 
 if [ -z "$3" ]; then
-	pollInterval=$DEFAULT_INTERVAL
+	pollInterval="$DEFAULT_INTERVAL"
 else
-	pollInterval=$3
+	pollInterval="$3"
 fi
 
 # initialize TIMER value
@@ -57,7 +57,7 @@ if [ $? -gt 0 ]; then
 fi
 
 # initialize output file
-echo "# dummy-ups sequence recorded with $0\n"> $outFile
+echo "# dummy-ups sequence recorded with $0\n"> "$outFile"
 
 # Preserve the full alarm description as one quoted sequence-file value.
 quote_alarm() {
@@ -70,10 +70,10 @@ quote_alarm() {
 
 # Keep the last successful upsc snapshot in its original format for diff.
 upsc "$devName" > "${TEMP_DIR}/prevDump.tmp" || exit 1
-quote_alarm < "${TEMP_DIR}/prevDump.tmp" >> $outFile
+quote_alarm < "${TEMP_DIR}/prevDump.tmp" >> "$outFile"
 
 echo "Initial data:\n"
-cat $outFile
+cat "$outFile"
 
 while (true)
 do
@@ -81,7 +81,7 @@ do
 	sleep $pollInterval
 
 	# update the TIMER value
-	curTimer=`expr $curTimer + $pollInterval`
+	curTimer="`expr \"$curTimer\" + \"$pollInterval\"`"
 
 	# dump the current data
 	testResult="`upsc \"$devName\" 2>&1 > \"${TEMP_DIR}/curDump.tmp\"`"
@@ -90,9 +90,10 @@ do
 		recovering=true
 		continue
 	fi
+
 	# On reconnect, upsd can report WAIT before the driver dump is
 	# complete. A device can also report WAIT with real readings.
-	if $recovering && grep -Fqx 'ups.status: WAIT' "${TEMP_DIR}/curDump.tmp"; then
+	if "$recovering" && grep -Fqx 'ups.status: WAIT' "${TEMP_DIR}/curDump.tmp"; then
 		if ! grep -Eqv '^(ups\.status: WAIT|driver\.state: .*)$' "${TEMP_DIR}/curDump.tmp"; then
 			continue
 		fi
@@ -128,8 +129,8 @@ do
 	# dump actual, if any
 	if [ ! -z "${dataDiff}" ]; then
 		# dump differences
-		echo "TIMER $curTimer" >> $outFile
-		printf '%s\n' "$dataDiff" >> $outFile
+		echo "TIMER $curTimer" >> "$outFile"
+		printf '%s\n' "$dataDiff" >> "$outFile"
 		# and echo out
 		echo "TIMER $curTimer"
 		printf '%s\n' "$dataDiff"
@@ -137,6 +138,6 @@ do
 	fi
 
 	# rotate dumps
-	mv ${TEMP_DIR}/curDump.tmp ${TEMP_DIR}/prevDump.tmp
+	mv "${TEMP_DIR}/curDump.tmp" "${TEMP_DIR}/prevDump.tmp"
 
 done
