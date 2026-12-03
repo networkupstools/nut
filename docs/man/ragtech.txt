@@ -78,15 +78,17 @@ This driver supports the following options in the *ups.conf*:
 Select the protocol family. The default, *auto*, first listens for a
 few seconds without writing anything to the UPS: if it receives a
 checksum-valid family 14 frame at 2560 baud, the unit is treated as
-family 14;
-otherwise the driver continues with the family 10 protocol, with the
-serial settings it had before the listen. Set *family=10* on an Easy Pro
-unit to skip the listen (and its start-up delay of about three seconds,
-which also applies to `-k`) and to leave the port settings exactly as
-earlier versions did. Set *family=14* to require the Easy Way protocol;
-owners of an Easy Way unit are advised to do so, because if the automatic
-listen ever misses the stream, the driver falls back to polling it with
-family 10 commands, which that protocol does not use.
+family 14; otherwise the driver continues with the family 10 protocol,
+with the serial settings it had before the listen.
++
+Set *family=10* on an Easy Pro unit to skip the listen (and its start-up
+delay of about three seconds, which also applies to `-k`) and to leave
+the port settings exactly as earlier versions did.
++
+Set *family=14* to require the Easy Way protocol; owners of an Easy Way
+unit are advised to do so, because if the automatic listen ever misses
+the stream, the driver falls back to polling it with family 10 commands,
+which that protocol does not use.
 
 *iout_calib*='number';;
 Per-unit output current calibration constant: `output.current` is
@@ -114,6 +116,7 @@ so the driver cannot always tell them apart and may pick the wrong VA
 rating from its model table. Setting *va* to the nameplate rating
 corrects `ups.power.nominal`, `ups.realpower.nominal` (VA times the
 0.7 power factor) and the computed `ups.load`.
++
 On family 14 (Easy Way) *va* only corrects `ups.power.nominal`, for
 units that report another model (for example an Easy Way 1500 GT, which
 identifies itself as the Easy Way 1400 TI); `ups.realpower.nominal` is
