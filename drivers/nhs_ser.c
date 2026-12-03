@@ -321,6 +321,57 @@
 #define DEFAULT_SERIAL_RTS              SERIAL_LINE_UNTOUCHED
 
 /*
+ * What the driver discards from the serial port at the end of openfd(),
+ * after it opens and configures it ("serial_flush" in ups.conf):
+ *
+ *   0  the input and the output queues, with ser_flush_io(), which is
+ *      tcflush(TCIOFLUSH). It is the default, and it is what the driver
+ *      has always done.
+ *   1  only the input, with ser_flush_in(), which reads what has arrived
+ *      and throws it away. The output queue is left alone.
+ *   2  only the output queue, with tcflush(TCOFLUSH). NUT has no function
+ *      of its own for this one: drivers/serial.c has ser_flush_io() for
+ *      both queues and ser_flush_in() for the input.
+ *   3  nothing.
+ *
+ * The input is what matters here: bytes that the UPS sent before the port
+ * was configured, or while the DTR and RTS lines changed, could be taken
+ * for the start of a packet. With 2 or 3 the driver does not lose that
+ * protection altogether: ser_set_speed_nf(), which openfd() calls first,
+ * makes a tcflush(TCIFLUSH) of its own that this setting does not reach,
+ * upsdrv_initinfo() discards the input again after the stop requests, and
+ * a packet is only used after its size, its last byte and its checksum
+ * were checked.
+ *
+ * The output queue holds nothing from this driver at that moment, because
+ * it has not written anything yet, and the port is locked, so no other
+ * program wrote either. Discarding it is a precaution that comes from the
+ * first version of the driver.
+ *
+ * The setting came from pull request #3836. On a Raspberry Pi 3 Model B+,
+ * with the dwc_otg USB controller driver, the whole machine of a user
+ * stopped while this driver opened /dev/ttyACM0, and the strace he sent
+ * ends inside the tcflush(TCIOFLUSH) call. The tcflush(TCIFLUSH) of
+ * ser_set_speed_nf(), a moment before, had returned. In the kernel, what
+ * the first call does and the second does not is the discard of the
+ * output: on a CDC-ACM port it is acm_tty_flush_buffer(), in
+ * drivers/usb/class/cdc-acm.c, which cancels the writes that are still on
+ * their way to the device.
+ *
+ * A program cannot stop a whole machine by itself, so the defect is in the
+ * kernel or in the USB controller. It is also not confirmed that this call
+ * is what triggers it: a test script that made the same sequence of calls
+ * did not stop that machine. The four values are here so that it can be
+ * tested without changing the code: 1 leaves that call out, 2 makes only
+ * the part of it that 1 leaves out, and 3 makes none.
+ */
+#define SERIAL_FLUSH_BOTH               0
+#define SERIAL_FLUSH_INPUT              1
+#define SERIAL_FLUSH_OUTPUT             2
+#define SERIAL_FLUSH_NONE               3
+#define DEFAULT_SERIAL_FLUSH            SERIAL_FLUSH_BOTH
+
+/*
  * Pause, in milliseconds, that follows each request of the start sequence and
  * each stop request ("command_delay" in ups.conf). The name and the unit are
  * the ones the tripplitesu driver already uses for the delay it applies
@@ -1005,6 +1056,11 @@ static unsigned int  serial_send_pace_us = DEFAULT_SERIAL_SEND_PACE_US;
  * SERIAL_LINE_UNTOUCHED; see DEFAULT_SERIAL_DTR. */
 static int           serial_dtr = DEFAULT_SERIAL_DTR;
 static int           serial_rts = DEFAULT_SERIAL_RTS;
+
+/* What is discarded from the port every time it is opened, from
+ * "serial_flush" in ups.conf: SERIAL_FLUSH_BOTH, SERIAL_FLUSH_INPUT,
+ * SERIAL_FLUSH_OUTPUT or SERIAL_FLUSH_NONE; see DEFAULT_SERIAL_FLUSH. */
+static int           serial_flush = DEFAULT_SERIAL_FLUSH;
 static float         minpower = 0;
 static float         maxpower = 0;
 static unsigned int  minpowerperc = 0;
@@ -1308,7 +1364,7 @@ static void print_pkt_data(pkt_data data) {
 }
 
 /*
- * Load the nine supported serial options from ups.conf. Defaults are reset
+ * Load the ten supported serial options from ups.conf. Defaults are reset
  * first so each setting has one source of truth, and every supplied value is
  * fully validated before the serial port is touched.
  */
@@ -1329,6 +1385,7 @@ static void parse_serial_options(void)
 	serial_send_pace_us = DEFAULT_SERIAL_SEND_PACE_US;
 	serial_dtr = DEFAULT_SERIAL_DTR;
 	serial_rts = DEFAULT_SERIAL_RTS;
+	serial_flush = DEFAULT_SERIAL_FLUSH;
 	command_delay_ms = DEFAULT_COMMAND_DELAY_MS;
 	silence_timeout = DEFAULT_SILENCE_TIMEOUT;
 	stop_packet = DEFAULTSTOPPACKET;
@@ -1443,6 +1500,17 @@ static void parse_serial_options(void)
 		if (strcasecmp(serial_flow_control, "hardware") == 0 || strcasecmp(serial_flow_control, "both") == 0)
 			fatalx(EXIT_FAILURE, "serial_rts cannot be used with serial_flow_control = %s: with RTS/CTS flow control the system drives the RTS line", serial_flow_control);
 		serial_rts = (int)number;
+	}  /* end if */
+
+	value = getval("serial_flush");
+	if (value) {
+		/* From 0 to 3; see DEFAULT_SERIAL_FLUSH for what each one does. */
+		errno = 0;
+		endptr = NULL;
+		number = strtol(value, &endptr, 10);
+		if (errno != 0 || endptr == value || *endptr != '\0' || number < SERIAL_FLUSH_BOTH || number > SERIAL_FLUSH_NONE)
+			fatalx(EXIT_FAILURE, "Invalid serial_flush value '%s': expected 0, 1, 2 or 3", value);
+		serial_flush = (int)number;
 	}  /* end if */
 
 	value = getval("command_delay");
@@ -1693,12 +1761,44 @@ static TYPE_FD_SER openfd(const char *portarg, int requested_baudrate)
 		upsdebugx(1, "%s: RTS line set to %d", __func__, serial_rts);
 	}  /* end if */
 
-	/* Discard bytes queued under any previous port configuration. */
-	if (ser_flush_io(fd) != 0) {
-		upsdebug_with_errno(1, "%s: Error flushing serial port %s", __func__, portarg);
-		ser_close(fd, portarg);
-		return ERROR_FD_SER;
-	}  /* end if */
+	/*
+	 * Discard bytes queued under any previous port configuration.
+	 *
+	 * WHAT WAS HERE: ser_flush_io() every time, which discards the input
+	 * and the output queues of the port.
+	 *
+	 * WHY IT CHANGED: the output queue holds nothing from this driver at
+	 * this point, and on one machine the system stopped inside that call;
+	 * see DEFAULT_SERIAL_FLUSH.
+	 *
+	 * WHAT IS HERE NOW: the same call by default, and "serial_flush" in
+	 * ups.conf chooses another one. ser_flush_in() is the call that
+	 * upsdrv_initinfo() makes after the stop requests; it only reads, so
+	 * it has no error to report here, and a port that cannot be read is
+	 * found by the first reading.
+	 */
+	switch (serial_flush) {
+		case SERIAL_FLUSH_INPUT:
+			ser_flush_in(fd, "", 0);
+			break;
+		case SERIAL_FLUSH_OUTPUT:
+			if (tcflush(fd, TCOFLUSH) != 0) {
+				upsdebug_with_errno(1, "%s: Error flushing the output of serial port %s", __func__, portarg);
+				ser_close(fd, portarg);
+				return ERROR_FD_SER;
+			}  /* end if */
+			break;
+		case SERIAL_FLUSH_NONE:
+			break;
+		default:
+			if (ser_flush_io(fd) != 0) {
+				upsdebug_with_errno(1, "%s: Error flushing serial port %s", __func__, portarg);
+				ser_close(fd, portarg);
+				return ERROR_FD_SER;
+			}  /* end if */
+			break;
+	}  /* end switch */
+	upsdebugx(1, "%s: serial_flush = %d (0: input and output discarded, 1: input, 2: output, 3: nothing)", __func__, serial_flush);
 
 	upsdebugx(1, "%s: Serial settings: %d baud, %u data bits, %s parity, %u stop bit(s), %s flow control, read timeout %u ms, send pace %u us", __func__, requested_baudrate, serial_data_bits, serial_parity, serial_stop_bits, serial_flow_control, serial_read_timeout_ms, serial_send_pace_us);
 
@@ -6083,7 +6183,7 @@ void upsdrv_makevartable(void) {
 	 */
 
 	/*
-	 * Expose the nine serial settings supported above. They describe the
+	 * Expose the ten serial settings supported above. They describe the
 	 * serial port and are read once, in parse_serial_options(), before the
 	 * port is opened:
 	 *
@@ -6099,6 +6199,9 @@ void upsdrv_makevartable(void) {
 	 *   serial_dtr, serial_rts  state given to each of these lines every
 	 *                           time the port is opened; without the
 	 *                           setting the line is left alone
+	 *   serial_flush            which queues of the port are discarded
+	 *                           every time it is opened: both, the input,
+	 *                           the output or none
 	 */
 	addvar(VAR_VALUE, "baud", "Serial baud rate from the rates compiled into this driver (default: 2400)");
 	addvar(VAR_VALUE, "serial_data_bits", "Serial data bits: 5, 6, 7 or 8 (default: 8)");
@@ -6109,6 +6212,7 @@ void upsdrv_makevartable(void) {
 	addvar(VAR_VALUE, "serial_send_pace_us", "Delay between transmitted bytes: 0 to 999999 us (default: 0)");
 	addvar(VAR_VALUE, "serial_dtr", "State given to the DTR line of the serial port: 0 (low) or 1 (high) (default: not set, the line is left as the system sets it)");
 	addvar(VAR_VALUE, "serial_rts", "State given to the RTS line of the serial port: 0 (low) or 1 (high); not accepted with serial_flow_control = hardware or both (default: not set, the line is left as the system sets it)");
+	addvar(VAR_VALUE, "serial_flush", "What is discarded from the serial port every time it is opened: 0 (input and output queues), 1 (input only), 2 (output only) or 3 (nothing) (default: 0)");
 	/*
 	 * Model ratings. Each of these replaces the value that getupsinfo() has
 	 * for the UPS being monitored; see the upsinfo structure.

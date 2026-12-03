@@ -81,6 +81,27 @@ linkman:nutdrv_qx[8]: `normal` there is `serial_dtr = 1` with
 `serial_rts = 0` here, `reverse` is 0 with 1, `both` is 1 with 1 and
 `none` is 0 with 0.
 
+*serial_flush*='0|1|2|3'::
+What the driver discards from the serial port every time it opens it,
+after it has configured the port. With 0, the default, it discards what is
+waiting in both directions, the bytes already received and the bytes still
+to be sent, as earlier versions did. With 1 it discards only the bytes
+already received and leaves the output alone. With 2 it discards only the
+bytes still to be sent and leaves the input alone. With 3 it discards
+nothing.
++
+Most installations do not need it. Nothing is lost with 1: at that moment
+the driver has not sent anything yet, so there is nothing of its own in
+the output. Try 1 if the whole computer stops when the driver starts or
+when the USB cable is plugged back. That was reported on a Raspberry Pi 3
+in pull request #3836; it is not confirmed that this setting avoids it,
+and the cause is outside the driver.
++
+The values 2 and 3 are there to tell which of the two discards is involved
+in such a case. With them the bytes that the UPS sent before the driver
+started are not discarded here; the driver still discards them later,
+after it tells the UPS to stop sending.
+
 The driver has built-in data for each model code that the UPS may report.
 For part of the models it holds the nominal power in W, the full-load
 efficiency and the capacity of the factory batteries, as published in the

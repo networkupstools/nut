@@ -523,6 +523,13 @@ https://github.com/networkupstools/nut/milestone/13
       be opened again when the driver is started or reconnects. A udev
       rule that keeps the device awake avoids it. Found and solved by
       @luizluca. [PR #3836]
+    * Added the `serial_flush` setting, to choose what the driver discards
+      from the serial port every time it opens it: the input and the
+      output queues, as before (0, the default), only the input (1), only
+      the output (2) or nothing (3). The driver has not sent anything at
+      that moment, so the output queue has nothing of its own to discard.
+      It is there for a machine that stops inside that call, as reported
+      for a Raspberry Pi 3. [PR #3836]
     * Added the `requesthwpkt` setting, to choose when the hardware
       information packet is requested again while the driver runs: only
       without a valid one or after a silence, as before (0, the default),
