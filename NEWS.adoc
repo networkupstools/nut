@@ -22,6 +22,8 @@ PLANNED: Release notes for NUT 2.8.6 - what's new since 2.8.5
 
 https://github.com/networkupstools/nut/milestone/13
 
+ - Added EB Elettronica EBK PRO 1-3K support to `nutdrv_qx` via RS232 and MEC0003 MegaUSB. USB support requires explicit protocol and subdriver selection.
+
  - (expected) Dynamic Mapping Files (DMF) feature supported, to allow
    the driver binaries to be built once and data mappings to be loaded
    and modernized on the fly (porting from 42ITy project)
