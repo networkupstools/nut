@@ -108,6 +108,8 @@ NUT_LIBCOMMON = $(top_builddir)/common/libcommon.la
 
 endif !ENABLE_SHARED_PRIVATE_LIBS
 
+$(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la
+
 TESTS += test_cgilib
 test_cgilib_SOURCES = test_cgilib.c
 nodist_test_cgilib_SOURCES = cgilib.c
@@ -316,6 +318,7 @@ endif !WITH_OPENSSL
 endif WITH_SSL
 endif WITH_SNMP
 
+# Tests for libnutscan threading support in different protocol handlers.
 # Compile each scanner's actual admission loop with offline worker probes.
 if WITH_NUT_SCANNER
 if WITH_THREADING
@@ -329,9 +332,6 @@ endif WITH_SSL
 if WITH_SNMP_STATIC
 NUTSCAN_TEST_LDADD += $(LIBNETSNMP_LIBS_EXEC)
 endif WITH_SNMP_STATIC
-
-# Finish shared dependencies before the scanner's independent sub-make.
-$(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la
 
 TESTS += nutscan-nut-test
 nutscan_nut_test_SOURCES = nutscan-thread-test.c
