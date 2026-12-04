@@ -1274,6 +1274,9 @@ https://github.com/networkupstools/nut/milestone/13
       PR #3497]
 
  - `upsimage.cgi` client updates:
+    * Output voltage gauges no longer use the input transfer thresholds.
+      This corrects the scale for UPSes with different input and output
+      voltages, using the existing output voltage fallback instead. [issue #3845]
     * Adjust scaling for small (single-digit) value ranges to avoid division
       by zero and not rendering anything. [issue #3469]
 
