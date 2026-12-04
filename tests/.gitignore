@@ -77,3 +77,7 @@
 /upssched-list-timers-test
 /upssched-list-timers-test.log
 /upssched-list-timers-test.trs
+
+/apc-modbus-setvar-test
+/apc-modbus-setvar-test.log
+/apc-modbus-setvar-test.trs

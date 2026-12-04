@@ -314,6 +314,9 @@ https://github.com/networkupstools/nut/milestone/13
       no longer leaves a transfer outstanding. [issue #3751, PR #3778]
 
  - `apc_modbus` driver updates:
+    * Correct the availability check for writable variables. Available settings
+      can be written again, while unavailable registers are rejected without
+      sending a Modbus request. [issue #3839]
     * Fixed string join not doing zero termination. [PR #3413]
     * Decode `RunTimeCalibrationStatus_BF` into
       `experimental.ups.calibration.result` [PR #3416]
