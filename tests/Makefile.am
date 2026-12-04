@@ -258,6 +258,25 @@ EXTRA_DIST += getvaluetest.c hidparser.c nutdrv_qx_cypress_utest.c
 endif !WITH_USB
 EXTRA_DIST += driver-stub-usb.c
 
+# Production APC setter with simulated register reads and writes.
+if WITH_MODBUS
+TESTS += apc-modbus-setvar-test
+apc_modbus_setvar_test_SOURCES = apc-modbus-setvar-test.c $(top_srcdir)/drivers/apc_common.c
+apc-modbus-setvar-test.c: $(top_srcdir)/drivers/apc_modbus.c
+apc_modbus_setvar_test_CFLAGS = $(AM_CFLAGS) $(LIBMODBUS_CFLAGS) -DDRIVERS_MAIN_WITHOUT_MAIN=1
+apc_modbus_setvar_test_LDADD = $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBMODBUS_LIBS) -lm
+if WITH_MODBUS_USB
+apc_modbus_setvar_test_SOURCES += $(top_srcdir)/drivers/hidparser.c
+apc_modbus_setvar_test_CFLAGS += $(LIBUSB_CFLAGS)
+apc_modbus_setvar_test_LDADD += $(top_builddir)/drivers/libdummy_libusb.la $(LIBUSB_LIBS)
+endif WITH_MODBUS_USB
+if ENABLE_SHARED_PRIVATE_LIBS
+apc_modbus_setvar_test_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+else !WITH_MODBUS
+EXTRA_DIST += apc-modbus-setvar-test.c
+endif !WITH_MODBUS
+
 if WITH_GPIO
 TESTS += gpiotest
 

@@ -43,7 +43,7 @@
 #endif
 
 #define DRIVER_NAME	"NUT APC Modbus driver " DRIVER_NAME_NUT_MODBUS_HAS_USB_WITH_STR " USB support (libmodbus link type: " NUT_MODBUS_LINKTYPE_STR ")"
-#define DRIVER_VERSION	"0.24"
+#define DRIVER_VERSION	"0.25"
 
 #if defined NUT_MODBUS_HAS_USB
 
@@ -1416,7 +1416,7 @@ static int _apc_modbus_setvar(const char *nut_varname, const char *str_value)
 		return STAT_SET_UNKNOWN;
 	}
 
-	if (!(apc_value->value_flags & APC_VF_UNAVAILABLE)) {
+	if (apc_value->value_flags & APC_VF_UNAVAILABLE) {
 		upslogx(LOG_SET_INVALID, "%s: [%s] is not available", __func__, nut_varname);
 		return STAT_SET_INVALID;
 	}
