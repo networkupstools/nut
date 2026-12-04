@@ -18,7 +18,7 @@ all: $(TESTS) $(check_PROGRAMS) $(check_SCRIPTS)
 EXTRA_DIST = become-user-root-warning-test.sh nut-driver-enumerator-test.sh nut-driver-enumerator-test--ups.conf
 EXTRA_DIST += cppunit-warnings.h cppunit-warnings-end.h
 EXTRA_DIST += pynut-commands-test.py
-EXTRA_DIST += upsset-string-test.py
+EXTRA_DIST += upsset-string-test.py upsimage-voltage-test.py
 
 TESTS =
 noinst_LTLIBRARIES =
@@ -498,7 +498,7 @@ memcheck:
 	@echo "  SKIP	$@ : valgrind was not detected on this system by configure script" >&2
 endif !HAVE_VALGRIND
 
-CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test
+CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-voltage-test
 CHECK_LOCAL_TARGETS_PYNUT =
 
 if WITH_CGI
@@ -508,12 +508,18 @@ $(top_builddir)/clients/upsset.cgi$(EXEEXT): dummy @dotMAKE@
 
 upsset-string-test: $(top_builddir)/clients/upsset.cgi$(EXEEXT)
 	$(AM_V_at)@PYTHON3@ $(srcdir)/upsset-string-test.py '$(abs_top_builddir)/clients/upsset.cgi$(EXEEXT)'
+
+$(top_builddir)/clients/upsimage.cgi$(EXEEXT): dummy @dotMAKE@
+	+@cd $(@D) && $(MAKE) $(AM_MAKEFLAGS) $(@F)
+
+upsimage-voltage-test: $(top_builddir)/clients/upsimage.cgi$(EXEEXT)
+	$(AM_V_at)TMPDIR='$(abs_builddir)' @PYTHON3@ $(srcdir)/upsimage-voltage-test.py '$(abs_top_builddir)/clients/upsimage.cgi$(EXEEXT)'
 else !HAVE_PYTHON3
-upsset-string-test:
+upsset-string-test upsimage-voltage-test:
 	@echo "  SKIP\t$@ : Python 3 was not detected"
 endif !HAVE_PYTHON3
 else !WITH_CGI
-upsset-string-test:
+upsset-string-test upsimage-voltage-test:
 	@echo "  SKIP\t$@ : CGI programs are not enabled"
 endif !WITH_CGI
 
