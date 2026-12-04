@@ -1,6 +1,9 @@
 dnl Check for LIBNETSNMP compiler flags. On success, set
-dnl nut_have_libnetsnmp="yes" and set LIBNETSNMP_CFLAGS and
-dnl LIBNETSNMP_LIBS and LIBNETSNMP_LIBS_EXEC. On failure, set nut_have_libnetsnmp="no".
+dnl nut_have_libnetsnmp="yes" and set LIBNETSNMP_CFLAGS,
+dnl LIBNETSNMP_LIBS and LIBNETSNMP_LIBS_EXEC (for some
+dnl builds, like mingw with static libnetsnmp, where
+dnl executables may need ordinary flags after their static
+dnl libraries). On failure, set nut_have_libnetsnmp="no".
 dnl This macro can be run multiple times, but will do the
 dnl checking only once.
 
