@@ -761,6 +761,9 @@ https://github.com/networkupstools/nut/milestone/13
       without a corresponding numbered outlet template, and restored handling
       of exact server-side outlet variables and commands. [issue #3360,
       PR #3610]
+    * The `apcc` subdriver now reports `BYPASS` in `ups.status` when the
+      UPS enters software bypass. It previously reported `OFF` for both
+      software bypass and the separate output-off state. [PR #3892]
     * `apc` subdriver: exposed `ambient.temperature` from universal I/O
       sensors used with APC Network Management Card 3. [issue #3250, PR #3605]
     * Extended the XPPC-MIB subdriver (enterprise 935) to expose
