@@ -26,10 +26,9 @@
 
 #include "ietf-mib.h"
 
-#define IETF_MIB_VERSION	"1.55"
+#define IETF_MIB_VERSION	"1.56"
 
 /* SNMP OIDs set */
-#define IETF_OID_UPS_MIB	"1.3.6.1.2.1.33.1."
 #define IETF_SYSOID			".1.3.6.1.2.1.33"
 
 /* NOTE: Currently the Tripplite UPSes await user-validation of their
@@ -62,6 +61,11 @@ static info_lkp_t ietf_power_source_info[] = {
 	info_lkp_default(6, "OL BOOST"),	/* booster */
 	info_lkp_default(7, "OL TRIM"),	/* reducer */
 	info_lkp_sentinel
+};
+
+static alarms_info_t ietf_alarms[] = {
+	{ IETF_OID_UPS_MIB "6.3.8", "OVER", NULL },	/* upsAlarmOutputOverload */
+	{ NULL, NULL, NULL }
 };
 
 static info_lkp_t ietf_overload_info[] = {
@@ -214,7 +218,8 @@ static snmp_info_t ietf_mib[] = {
 	snmp_info_default("input.bypass.L2.realpower", 0, 1.0, IETF_OID_UPS_MIB "5.3.1.4.2", "", SU_BYPASS_3, NULL),
 	snmp_info_default("input.bypass.L3.realpower", 0, 1.0, IETF_OID_UPS_MIB "5.3.1.4.3", "", SU_BYPASS_3, NULL),
 
-	/* Alarm Group */
+	/* Alarm Group. Keep the direct overload probe for agents that expose it. */
+	snmp_info_default("ups.alarms", 0, 1.0, IETF_OID_ALARM_GROUP, NULL, 0, NULL),
 #ifdef DEBUG
 	snmp_info_default("debug.upsAlarmsPresent", 0, 1.0, IETF_OID_UPS_MIB "6.1.0", "", 0, NULL), /* upsAlarmsPresent */
 	snmp_info_default("debug.upsAlarmBatteryBad", ST_FLAG_STRING, SU_INFOSIZE, IETF_OID_UPS_MIB "6.3.1", "", 0, NULL), /* upsAlarmBatteryBad */
@@ -294,9 +299,9 @@ static snmp_info_t ietf_mib[] = {
 /* FIXME: Rename the structure here (or even relocate to new file)
  * and in snmp-ups.c when the real TrippLite mappings get defined. */
 /* FIXME: Duplicate the line below to fix an issue with the code generator (nut-snmpinfo.py -> line is discarding) */
-/*mib2nut_info_t	tripplite_ietf = { "tripplite", IETF_MIB_VERSION, NULL, NULL, ietf_mib, TRIPPLITE_SYSOID, NULL };*/
-mib2nut_info_t	tripplite_ietf = { "tripplite", IETF_MIB_VERSION, NULL, NULL, ietf_mib, TRIPPLITE_SYSOID, NULL };
+/*mib2nut_info_t	tripplite_ietf = { "tripplite", IETF_MIB_VERSION, NULL, NULL, ietf_mib, TRIPPLITE_SYSOID, ietf_alarms };*/
+mib2nut_info_t	tripplite_ietf = { "tripplite", IETF_MIB_VERSION, NULL, NULL, ietf_mib, TRIPPLITE_SYSOID, ietf_alarms };
 
 /* FIXME: Duplicate the line below to fix an issue with the code generator (nut-snmpinfo.py -> line is discarding) */
-/*mib2nut_info_t	ietf = { "ietf", IETF_MIB_VERSION, IETF_OID_UPS_MIB "4.1.0", IETF_OID_UPS_MIB "1.1.0", ietf_mib, IETF_SYSOID, NULL };*/
-mib2nut_info_t	ietf = { "ietf", IETF_MIB_VERSION, IETF_OID_UPS_MIB "4.1.0", IETF_OID_UPS_MIB "1.1.0", ietf_mib, IETF_SYSOID, NULL };
+/*mib2nut_info_t	ietf = { "ietf", IETF_MIB_VERSION, IETF_OID_UPS_MIB "4.1.0", IETF_OID_UPS_MIB "1.1.0", ietf_mib, IETF_SYSOID, ietf_alarms };*/
+mib2nut_info_t	ietf = { "ietf", IETF_MIB_VERSION, IETF_OID_UPS_MIB "4.1.0", IETF_OID_UPS_MIB "1.1.0", ietf_mib, IETF_SYSOID, ietf_alarms };

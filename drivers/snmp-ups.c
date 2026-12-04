@@ -41,6 +41,10 @@
 
 #include <ctype.h> /* for isprint() */
 
+#ifdef SNMP_UPS_ALARMS_TEST
+# define snmp_synch_response snmp_ups_test_response
+#endif
+
 /* include all known mib2nut lookup tables */
 #include "apc-mib.h"
 #include "mge-mib.h"
@@ -98,7 +102,7 @@
 #endif
 
 static mib2nut_info_t *mib2nut[] = {
-#ifndef SNMP_UPS_SETOID_TEST
+#if !defined(SNMP_UPS_SETOID_TEST) && !defined(SNMP_UPS_ALARMS_TEST)
 	&apc_ats,			/* This struct comes from : apc-ats-mib.c */
 	&apc_pdu_rpdu,		/* This struct comes from : apc-pdu-mib.c */
 	&apc_pdu_rpdu2,		/* This struct comes from : apc-pdu-mib.c */
@@ -142,7 +146,7 @@ static mib2nut_info_t *mib2nut[] = {
 	&tripplite_ietf,	/* This struct comes from : ietf-mib.c */
 	&ietf,				/* This struct comes from : ietf-mib.c */
 	/* end of structure. */
-#endif	/* !SNMP_UPS_SETOID_TEST */
+#endif
 	NULL
 };
 
@@ -179,11 +183,14 @@ mib2nut_info_t *mib2nut_info;
 /* FIXME: to be trashed */
 snmp_info_t *snmp_info;
 alarms_info_t *alarms_info;
+/* Active alarm groups currently belong to single-UPS profiles. */
+static bool_t *active_alarms;
+static bool_t alarm_data_stale;
 static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.42"
+#define DRIVER_VERSION	"1.43"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -462,7 +469,8 @@ void upsdrv_updateinfo(void)
 		/* update all dynamic info fields */
 		if (snmp_ups_walk(SU_WALKMODE_UPDATE)) {
 			upsdebugx(1, "%s: pollfreq: Data OK", __func__);
-			dstate_dataok();
+			if (!alarm_data_stale)
+				dstate_dataok();
 			if (comm_status != COMM_OK) {
 				/* We may have missed the initial connection,
 				 * or lost one subsequently during normal work.
@@ -489,6 +497,12 @@ void upsdrv_updateinfo(void)
 		status_commit();
 		if (daisychain_enabled == TRUE)
 			alarm_commit();
+
+		/* Publish the recovered status before making it available to clients. */
+		if (alarm_data_stale && comm_status == COMM_OK) {
+			alarm_data_stale = FALSE;
+			dstate_dataok();
+		}
 
 		/* store timestamp */
 		lastpoll = time(NULL);
@@ -978,6 +992,9 @@ void upsdrv_cleanup(void)
 	/* General cleanup */
 	if (daisychain_info)
 		free(daisychain_info);
+
+	free(active_alarms);
+	active_alarms = NULL;
 
 	/* Net-SNMP specific cleanup */
 	nut_snmp_cleanup();
@@ -1957,8 +1974,10 @@ void su_setinfo(snmp_info_t *su_info_p, const char *value)
 		}
 
 		/* Commit the current value, to avoid staleness with huge
-		 * data collections on slow devices */
-		dstate_dataok();
+		 * data collections on slow devices. An incomplete alarm poll
+		 * keeps the status stale until a complete one is published. */
+		if (!alarm_data_stale)
+			dstate_dataok();
 	}
 }
 
@@ -3054,7 +3073,8 @@ bool_t get_and_process_data(int mode, snmp_info_t *su_info_p)
 			disable_competition(su_info_p);
 			su_info_p->flags &= ~SU_FLAG_UNIQUE;
 		}
-		dstate_dataok();
+		if (!alarm_data_stale)
+			dstate_dataok();
 	} else {
 		if (mode == SU_WALKMODE_INIT) {
 			/* handle unsupported vars */
@@ -3350,6 +3370,7 @@ bool_t snmp_ups_walk(int mode)
 #endif
 	snmp_info_t *su_info_p;
 	bool_t status = FALSE;
+	bool_t alarms_complete = TRUE;
 
 	if (mode == SU_WALKMODE_UPDATE) {
 		/* Below we skip semi-static elements in update mode:
@@ -3570,6 +3591,20 @@ bool_t snmp_ups_walk(int mode)
 				else
 					status = process_template(mode, "ambient", su_info_p);
 			}
+			else if (!strcmp(su_info_p->info_type, "ups.alarms")) {
+				/* A device may lack this optional group. Once the count
+				 * has been read, a failed poll leaves ups.status stale
+				 * regardless of where this entry occurs in the mapping. */
+				if (su_ups_get(su_info_p)) {
+					status = TRUE;
+				} else if (active_alarms) {
+					alarms_complete = FALSE;
+					if (!alarm_data_stale)
+						upslogx(LOG_WARNING, "Incomplete SNMP alarm table, retrying");
+					alarm_data_stale = TRUE;
+					dstate_datastale();
+				}
+			}
 			else {
 /*				if (daisychain_enabled == TRUE) {
 					status = process_template(mode, "device", su_info_p);
@@ -3596,7 +3631,162 @@ bool_t snmp_ups_walk(int mode)
 	iterations++;
 #endif
 
-	return status;
+	return status && alarms_complete;
+}
+
+/* Both UPS-MIB and XUPS-MIB put the active alarm count at group.1.0
+ * and the description OIDs at group.2.1.2.<alarm ID>. Leave room for
+ * vendor-defined alarms, but bound the synchronous work in a single poll. */
+#define MAX_ALARM_ROWS 256
+static bool_t walk_alarm_descriptions(const char *group, bool_t *seen, long *rows, bool_t *text_rows)
+{
+	char column[SU_INFOSIZE];
+	oid cursor[MAX_OID_LEN];
+	size_t column_len = MAX_OID_LEN, cursor_len;
+	bool_t complete = TRUE;
+
+	snprintf(column, sizeof(column), "%s.2.1.2", group);
+	if (!snmp_parse_oid(column, cursor, &column_len) || column_len >= MAX_OID_LEN)
+		return FALSE;
+
+	cursor_len = column_len;
+	while (!exit_flag) {
+		struct snmp_pdu *request = snmp_pdu_create(SNMP_MSG_GETNEXT);
+		struct snmp_pdu *response = NULL;
+		struct variable_list *var;
+		size_t i;
+		int result;
+
+		if (!request || !snmp_add_null_var(request, cursor, cursor_len))
+			fatalx(EXIT_FAILURE, "Not enough memory for SNMP alarm request");
+
+		result = snmp_synch_response(g_snmp_sess_p, request, &response);
+		if (!response)
+			return FALSE;
+		var = response->variables;
+		if (result != STAT_SUCCESS) {
+			snmp_free_pdu(response);
+			return FALSE;
+		}
+		/* SNMPv1 signals end of MIB with noSuchName, v2c/v3 use endOfMibView. */
+		if (response->errstat == SNMP_ERR_NOSUCHNAME || (response->errstat == SNMP_ERR_NOERROR
+		 && var && var->type == SNMP_ENDOFMIBVIEW)) {
+			snmp_free_pdu(response);
+			return complete;
+		}
+		if (response->errstat != SNMP_ERR_NOERROR || !var || var->type == SNMP_NOSUCHOBJECT
+		 || var->type == SNMP_NOSUCHINSTANCE
+		 || snmp_oid_compare(cursor, cursor_len, var->name, var->name_length) >= 0) {
+			snmp_free_pdu(response);
+			return FALSE;
+		}
+		if (var->name_length < column_len
+		 || netsnmp_oid_equals(cursor, column_len, var->name, column_len)) {
+			snmp_free_pdu(response);
+			return complete;
+		}
+		if (*rows >= MAX_ALARM_ROWS || var->name_length != column_len + 1
+		 || var->name[column_len] == 0 || var->name[column_len] > 2147483647UL) {
+			upsdebugx(1, "%s: alarm table row limit or unexpected index", __func__);
+			snmp_free_pdu(response);
+			return FALSE;
+		}
+
+		(*rows)++;
+		cursor_len = var->name_length;
+		cursor[column_len] = var->name[column_len];
+		if (var->type == ASN_OBJECT_ID && var->val.objid && var->val_len
+		 && var->val_len % sizeof(oid) == 0) {
+			for (i = 0; alarms_info[i].OID; i++) {
+				oid known[MAX_OID_LEN];
+				size_t known_len = MAX_OID_LEN;
+				if (snmp_parse_oid(alarms_info[i].OID, known, &known_len)
+				 && !netsnmp_oid_equals(known, known_len, var->val.objid, var->val_len / sizeof(oid))) {
+					seen[i] = TRUE;
+					break;
+				}
+			}
+		} else if (var->type == ASN_OCTET_STR && !strcmp(group, IETF_OID_ALARM_GROUP)) {
+			/* Some Tripp Lite agents return display text in upsAlarmDescr. */
+			*text_rows = TRUE;
+		} else {
+			/* Keep checking later rows, but this one could not be identified. */
+			complete = FALSE;
+		}
+		snmp_free_pdu(response);
+	}
+	return FALSE;
+}
+
+/* Both MIBs specify Gauge32. Accept a non-negative integer for agents
+ * which report the count using the signed integer wire type. */
+static bool_t read_alarm_count(const char *count_oid, long *count)
+{
+	struct snmp_pdu *pdu = do_nut_snmp_get(count_oid, 0);
+	bool_t valid = FALSE;
+
+	if (!pdu)
+		return FALSE;
+	if (pdu->variables && (pdu->variables->type == ASN_GAUGE
+	 || pdu->variables->type == ASN_INTEGER) && pdu->variables->val.integer) {
+		*count = *pdu->variables->val.integer;
+		valid = (*count >= 0);
+	}
+	snmp_free_pdu(pdu);
+	return valid;
+}
+
+static bool_t read_alarm_group(const char *group)
+{
+	char count_oid[SU_INFOSIZE];
+	long count, rows = 0;
+	size_t i, n = 0;
+	bool_t complete, text_rows = FALSE;
+	bool_t *seen;
+
+	if (!alarms_info || !alarms_info[0].OID)
+		return FALSE;
+	while (alarms_info[n].OID)
+		n++;
+
+	snprintf(count_oid, sizeof(count_oid), "%s.1.0", group);
+	complete = read_alarm_count(count_oid, &count);
+	if (!active_alarms) {
+		if (!complete)
+			return FALSE;
+		active_alarms = (bool_t *)xcalloc(n, sizeof(*active_alarms));
+	}
+
+	seen = (bool_t *)xcalloc(n, sizeof(*seen));
+	if (complete) {
+		complete = walk_alarm_descriptions(group, seen, &rows, &text_rows);
+		/* Rows may have appeared or cleared between reading the count
+		 * and reaching the end of the column. Confirm a changed count. */
+		if (complete && count != rows)
+			complete = read_alarm_count(count_oid, &count) && count == rows;
+	}
+
+	/* A text-only RFC agent can still supply ordinary UPS measurements.
+	 * An uninterpretable row cannot confirm a known overload cleared. */
+	if (text_rows) {
+		for (i = 0; i < n; i++) {
+			if (active_alarms[i] && !seen[i])
+				complete = FALSE;
+		}
+	}
+	for (i = 0; i < n; i++) {
+		/* A failed request cannot confirm that a previous alarm cleared. */
+		if (complete || seen[i])
+			active_alarms[i] = seen[i];
+		if (active_alarms[i]) {
+			if (alarms_info[i].status_value)
+				status_set(alarms_info[i].status_value);
+			if (alarms_info[i].alarm_value)
+				alarm_set(alarms_info[i].alarm_value);
+		}
+	}
+	free(seen);
+	return complete;
 }
 
 bool_t su_ups_get(snmp_info_t *su_info_p)
@@ -3606,10 +3796,6 @@ bool_t su_ups_get(snmp_info_t *su_info_p)
 	long value;
 	double dvalue;
 	const char *strValue = NULL;
-	struct snmp_pdu ** pdu_array;
-	struct snmp_pdu * current_pdu;
-	alarms_info_t * alarms;
-	int index = 0;
 	char *format_char = NULL;
 	int saved_current_device_number = -1;
 	snmp_info_t *tmp_info_p = NULL;
@@ -3734,63 +3920,8 @@ bool_t su_ups_get(snmp_info_t *su_info_p)
 		return status;
 	}
 
-	/* Walk a subtree (array) of alarms, composed of OID references.
-	 * The object referenced should not be accessible, but rather when
-	 * present, this means that the alarm condition is TRUE.
-	 * Only present in powerware-mib.c for now */
 	if (!strcasecmp(su_info_p->info_type, "ups.alarms")) {
-		upsdebugx(2, "%s: requesting nut_snmp_get_int() for "
-			"ups.alarms, with%s daisy template originally",
-			__func__, (format_char!=NULL ? "" : "out"));
-		status = nut_snmp_get_int(su_info_p->OID, &value);
-		if (status == TRUE) {
-			upsdebugx(2, "=> %ld alarms present", value);
-			if (value > 0) {
-#include "nut-pragmas-type-limits.h"
-				if (value > INT_MAX) {
-#include "nut-pragmas-type-limits-end.h"
-					upsdebugx(2, "=> truncating alarms present to INT_MAX");
-					value = INT_MAX;
-				}
-				pdu_array = nut_snmp_walk(su_info_p->OID, (int)value, 1);
-				if(pdu_array == NULL) {
-					upsdebugx(2, "=> Walk failed");
-					return FALSE;
-				}
-
-				current_pdu = pdu_array[index];
-				while(current_pdu) {
-					/* Retrieve the OID name, for comparison */
-					if (decode_oid(current_pdu, buf, sizeof(buf)) == TRUE) {
-						alarms = alarms_info;
-						while( alarms->OID ) {
-							if(!strcmp(buf, alarms->OID)) {
-								upsdebugx(3, "Alarm OID found => %s", alarms->OID);
-								/* Check for ups.status value */
-								if (alarms->status_value) {
-									upsdebugx(3, "Alarm value (status) found => %s", alarms->status_value);
-									status_set(alarms->status_value);
-								}
-								/* Check for ups.alarm value */
-								if (alarms->alarm_value) {
-									upsdebugx(3, "Alarm value (alarm) found => %s", alarms->alarm_value);
-									alarm_set(alarms->alarm_value);
-								}
-								break;
-							}
-							alarms++;
-						}
-					}
-					index++;
-					current_pdu = pdu_array[index];
-				}
-				nut_snmp_free(pdu_array);
-			}
-		}
-		else {
-			upsdebugx(2, "=> Failed");
-		}
-
+		status = read_alarm_group(su_info_p->OID);
 		free_info(tmp_info_p);
 		return status;
 	}

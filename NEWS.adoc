@@ -755,6 +755,10 @@ https://github.com/networkupstools/nut/milestone/13
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.
       [PR #3863]
+    * The `eaton_pw_nm2` and `eaton_pxg_ups` subdrivers now read active
+      XUPS alarms by their description, including low battery and overload.
+      The `ietf` and `tripplite` subdrivers likewise report overload from
+      the RFC 1628 alarm table. [PR #3886]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings

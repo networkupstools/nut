@@ -64,6 +64,9 @@
 /parseconf-test.trs
 /snmp-ups-helpers.c
 /snmp-ups.c
+/snmp-ups-alarms-test
+/snmp-ups-alarms-test.log
+/snmp-ups-alarms-test.trs
 /snmp-ups-setvar-test
 /snmp-ups-setvar-test.log
 /snmp-ups-setvar-test.trs
