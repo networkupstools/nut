@@ -889,7 +889,7 @@ https://github.com/networkupstools/nut/milestone/13
       credentials are sent as before.
       Credentials which would not fit the network buffer once encoded are
       now refused by the client, instead of being silently truncated.
-      [issue #3721]
+      [issue #3721, PR #3734]
     * Complete support for actions documented in `docs/net-protocol.txt`
       was implemented in C++, Python and PERL bindings in-tree, and for Java
       in link:https://github.com/networkupstools/jNut[jNut] nearby. Among

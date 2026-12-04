@@ -2509,31 +2509,31 @@ generatecfg_upsdusers_trivial() {
     upsmon secondary
 
 [special-hash]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_HASH"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_HASH}\"`"
     instcmds = load.off
 
 [special-space]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_SPACE"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_SPACE}\"`"
     instcmds = load.off
 
 [special-backslash]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_BACKSLASH"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_BACKSLASH}\"`"
     instcmds = load.off
 
 [special-quotes]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_QUOTES"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_QUOTES}\"`"
     instcmds = load.off
 
 [special-combined]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_COMBINED"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_COMBINED}\"`"
     instcmds = load.off
 
 [special-equals]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_EQUALS"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_EQUALS}\"`"
     instcmds = load.off
 
 [special-empty]
-    password = "`nit_conf_escape "$TESTPASS_SPECIAL_EMPTY"`"
+    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_EMPTY}\"`"
     instcmds = load.off
 EOF
     [ $? = 0 ] || die "Failed to populate temporary FS structure for the NIT: upsd.users"
@@ -2886,12 +2886,12 @@ EOF
       cat << EOF
     # Default credentials for access to this server
     USERNAME = reader
-    PASS = "$TESTPASS_READER"
+    PASS = "${TESTPASS_READER}"
 
 [admin@:${NUT_PORT}]
     # Empty host should resolve to "localhost"
     # Unquoted password, no special characters here:
-    PASS = $TESTPASS_ADMIN
+    PASS = ${TESTPASS_ADMIN}
 
 [tester@localhost:${NUT_PORT}]
 	password = "${TESTPASS_TESTER}"
@@ -4977,23 +4977,23 @@ testcase_sandbox_upscmd_credentials() {
     NUT_QUIET_OK_NOTRACKING=true
     export NUT_QUIET_OK_NOTRACKING
 
-    check_upscmd_credential admin "$TESTPASS_ADMIN" accepted "ordinary password"
-    check_upscmd_credential special-hash "$TESTPASS_SPECIAL_HASH" accepted "password with a hash"
-    check_upscmd_credential special-space "$TESTPASS_SPECIAL_SPACE" accepted "password with white space"
-    check_upscmd_credential special-backslash "$TESTPASS_SPECIAL_BACKSLASH" accepted "password with a backslash"
-    check_upscmd_credential special-quotes "$TESTPASS_SPECIAL_QUOTES" accepted "password with double quotes"
-    check_upscmd_credential special-combined "$TESTPASS_SPECIAL_COMBINED" accepted "password with a combination of special characters"
-    check_upscmd_credential special-equals "$TESTPASS_SPECIAL_EQUALS" accepted "password with an equals sign"
+    check_upscmd_credential admin "${TESTPASS_ADMIN}" accepted "ordinary password"
+    check_upscmd_credential special-hash "${TESTPASS_SPECIAL_HASH}" accepted "password with a hash"
+    check_upscmd_credential special-space "${TESTPASS_SPECIAL_SPACE}" accepted "password with white space"
+    check_upscmd_credential special-backslash "${TESTPASS_SPECIAL_BACKSLASH}" accepted "password with a backslash"
+    check_upscmd_credential special-quotes "${TESTPASS_SPECIAL_QUOTES}" accepted "password with double quotes"
+    check_upscmd_credential special-combined "${TESTPASS_SPECIAL_COMBINED}" accepted "password with a combination of special characters"
+    check_upscmd_credential special-equals "${TESTPASS_SPECIAL_EQUALS}" accepted "password with an equals sign"
     check_upscmd_credential special-equals "${TESTPASS_SPECIAL_EQUALS}x" denied "wrong password with an equals sign is still refused by upsd"
-    check_upscmd_credential special-empty "$TESTPASS_SPECIAL_EMPTY" accepted "empty password"
-    check_upscmd_credential admin "$TESTPASS_SPECIAL_EMPTY" denied "empty password is refused by upsd for a user who has a password"
+    check_upscmd_credential special-empty "${TESTPASS_SPECIAL_EMPTY}" accepted "empty password"
+    check_upscmd_credential admin "${TESTPASS_SPECIAL_EMPTY}" denied "empty password is refused by upsd for a user who has a password"
     check_upscmd_credential special-hash "${TESTPASS_SPECIAL_HASH}x" denied "wrong password is still refused by upsd"
-    check_upscmd_credential special-combined "$TESTPASS_SPECIAL_HASH" denied "password of another user is still refused by upsd"
+    check_upscmd_credential special-combined "${TESTPASS_SPECIAL_HASH}" denied "password of another user is still refused by upsd"
 
     # Each hash is escaped by two characters, so this does not fit the
     # client's buffer after encoding and must not be sent truncated
     TESTPASS_TOOLONG="`printf '%300s' '' | tr ' ' '#'`"
-    check_upscmd_credential special-hash "$TESTPASS_TOOLONG" refused "password too long once encoded is refused by the client"
+    check_upscmd_credential special-hash "${TESTPASS_TOOLONG}" refused "password too long once encoded is refused by the client"
 
     unset NUT_QUIET_OK_NOTRACKING
 }
