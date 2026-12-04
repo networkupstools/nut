@@ -33,6 +33,13 @@ Changes from 2.8.5 to 2.8.6
 
 - PLANNED: Keep track of any further API clean-up?
 
+- With the `cyberpower` subdriver, `shutdown.stayoff` now requests a
+  shutdown that keeps the output off when utility power returns. The
+  default `snmp-ups` shutdown sequence can reach this command if
+  `shutdown.return` fails. Check the card's shutoff delay if you use
+  stay-off. The driver's `offdelay` setting controls the separate sleep
+  delay used by `shutdown.return`. [PR #3890]
+
 - The `PACKAGE_VERSION` and `PACKAGE_STRING` macros in the generated
   `include/config.h` now only carry the base semantic version (e.g. `2.8.5`
   for a release, or `2.8.5.1` for any development iteration after it) rather
