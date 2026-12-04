@@ -346,25 +346,26 @@ endif WITH_SNMP
 
 # Test various aspects of libnutscan:
 if WITH_NUT_SCANNER
+NUTSCAN_TEST_COMMON_CFLAGS = -I$(top_srcdir)/tools/nut-scanner -I$(top_builddir)/tools/nut-scanner -I$(top_srcdir)/clients -I$(top_builddir)/clients
 
 if WITH_THREADING
 # Tests for libnutscan threading support in different protocol handlers.
 # Compile each scanner's actual admission loop with offline worker probes.
-NUTSCAN_TEST_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tools/nut-scanner -I$(top_builddir)/tools/nut-scanner -I$(top_srcdir)/clients $(LIBIPMI_CFLAGS)
-NUTSCAN_TEST_LDADD = $(NUT_LIBCOMMON) $(top_builddir)/tools/nut-scanner/libnutscan.la $(LIBLTDL_LIBS) $(SEMLIBS) $(NETLIBS)
+NUTSCAN_THREADING_TEST_CFLAGS = $(AM_CFLAGS) $(NUTSCAN_TEST_COMMON_CFLAGS) $(LIBIPMI_CFLAGS)
+NUTSCAN_THREADING_TEST_LDADD = $(NUT_LIBCOMMON) $(top_builddir)/tools/nut-scanner/libnutscan.la $(LIBLTDL_LIBS) $(SEMLIBS) $(NETLIBS)
 if WITH_SSL
-NUTSCAN_TEST_CFLAGS += $(LIBSSL_CFLAGS)
-NUTSCAN_TEST_LDADD += $(LIBSSL_LIBS)
+NUTSCAN_THREADING_TEST_CFLAGS += $(LIBSSL_CFLAGS)
+NUTSCAN_THREADING_TEST_LDADD += $(LIBSSL_LIBS)
 endif WITH_SSL
 # Any fixture may pull the SNMP scanner from static libnutscan.
 if WITH_SNMP_STATIC
-NUTSCAN_TEST_LDADD += $(LIBNETSNMP_LIBS_EXEC)
+NUTSCAN_THREADING_TEST_LDADD += $(LIBNETSNMP_LIBS_EXEC)
 endif WITH_SNMP_STATIC
 
 TESTS += nutscan-nut-test
 nutscan_nut_test_SOURCES = nutscan-thread-test.c
-nutscan_nut_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=3
-nutscan_nut_test_LDADD = $(NUTSCAN_TEST_LDADD)
+nutscan_nut_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=3
+nutscan_nut_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_nut_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 
 if WITH_SNMP
@@ -374,84 +375,84 @@ nutscan-thread-test.c: $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
 
 TESTS += nutscan-snmp-test
 nutscan_snmp_test_SOURCES = nutscan-thread-test.c
-nutscan_snmp_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) $(LIBNETSNMP_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=1
-nutscan_snmp_test_LDADD = $(NUTSCAN_TEST_LDADD)
+nutscan_snmp_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNETSNMP_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=1
+nutscan_snmp_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_snmp_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_snmp.c $(top_builddir)/tools/nut-scanner/nutscan-snmp.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_SNMP
 
 if WITH_IPMI
 TESTS += nutscan-ipmi-test
 nutscan_ipmi_test_SOURCES = nutscan-thread-test.c
-nutscan_ipmi_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=2
-nutscan_ipmi_test_LDADD = $(NUTSCAN_TEST_LDADD)
+nutscan_ipmi_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=2
+nutscan_ipmi_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_ipmi_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_IPMI
 
 if WITH_NEON
 TESTS += nutscan-xml-test
 nutscan_xml_test_SOURCES = nutscan-thread-test.c
-nutscan_xml_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) $(LIBNEON_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=4
-nutscan_xml_test_LDADD = $(NUTSCAN_TEST_LDADD)
+nutscan_xml_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNEON_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=4
+nutscan_xml_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_xml_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_NEON
 endif WITH_THREADING
 
 # Exercise the actual scanner library-selection path without loading devices.
-NUTSCAN_TEST_CFLAGS = $(AM_CFLAGS) $(LIBLTDL_CFLAGS) -I$(top_srcdir)/tools/nut-scanner -I$(top_srcdir)/clients -I$(top_builddir)/clients
+NUTSCAN_SELECTION_TEST_CFLAGS = $(AM_CFLAGS) $(LIBLTDL_CFLAGS) $(NUTSCAN_TEST_COMMON_CFLAGS)
 NUTSCAN_SELECTION_TEST_LDADD = $(NUT_LIBCOMMON) $(LIBLTDL_LIBS) $(NETLIBS)
 nutscan-selection-test.c: $(top_builddir)/clients/libupsclient-version.h
 
 TESTS += nutscan-selection-test
 nutscan_selection_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=0
+nutscan_selection_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=0
 nutscan_selection_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-distinct-test
 nutscan_selection_distinct_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_distinct_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=1
+nutscan_selection_distinct_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=1
 nutscan_selection_distinct_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_distinct_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-equal-test
 nutscan_selection_equal_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_equal_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=2
+nutscan_selection_equal_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=2
 nutscan_selection_equal_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_equal_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-no-soname-test
 nutscan_selection_no_soname_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_no_soname_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=3
+nutscan_selection_no_soname_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=3
 nutscan_selection_no_soname_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_no_soname_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-no-file-test
 nutscan_selection_no_file_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_no_file_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=4
+nutscan_selection_no_file_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=4
 nutscan_selection_no_file_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_no_file_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-alias-test
 nutscan_selection_alias_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_alias_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=5
+nutscan_selection_alias_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=5
 nutscan_selection_alias_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_alias_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-usb01-test
 nutscan_selection_usb01_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_usb01_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=6
+nutscan_selection_usb01_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=6
 nutscan_selection_usb01_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_usb01_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-static-test
 nutscan_selection_static_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_static_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=7
+nutscan_selection_static_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=7
 nutscan_selection_static_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_static_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 
 TESTS += nutscan-selection-disabled-test
 nutscan_selection_disabled_test_SOURCES = nutscan-selection-test.c
-nutscan_selection_disabled_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=8
+nutscan_selection_disabled_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=8
 nutscan_selection_disabled_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
 nutscan_selection_disabled_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
 endif WITH_NUT_SCANNER
