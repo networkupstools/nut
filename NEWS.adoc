@@ -755,6 +755,9 @@ https://github.com/networkupstools/nut/milestone/13
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.
       [PR #3863]
+    * The `huawei` subdriver now reads input and output phase counts
+      independently. It omits unavailable battery runtime, phase B and C
+      output voltage, current and load, and bypass voltage. [PR #3898]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings
