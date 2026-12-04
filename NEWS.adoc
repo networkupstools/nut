@@ -763,6 +763,9 @@ https://github.com/networkupstools/nut/milestone/13
       PR #3610]
     * `apc` subdriver: exposed `ambient.temperature` from universal I/O
       sensors used with APC Network Management Card 3. [issue #3250, PR #3605]
+    * The `apcc` subdriver now writes `output.voltage.nominal` in volts
+      and `battery.charge.restart` in percent as the integers expected
+      by the UPS. It previously sent both values as text. [PR #3894]
     * Extended the XPPC-MIB subdriver (enterprise 935) to expose
       `battery.runtime`, `battery.voltage`, `input.frequency`,
       `output.voltage.nominal` and `ups.firmware.aux` from Phoenixtec

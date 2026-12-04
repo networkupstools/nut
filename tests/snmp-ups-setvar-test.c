@@ -84,6 +84,8 @@ static int expect_result(const char *name, int actual, int expected)
 int main(void)
 {
 	static snmp_info_t test_snmp_info[] = {
+		snmp_info_default("output.voltage.nominal", ST_FLAG_RW | ST_FLAG_STRING,
+			3, ".1.3.6.1.4.1.9999.3", NULL, SU_TYPE_STRING_INT | SU_FLAG_OK, NULL),
 		snmp_info_default("outlet.desc", ST_FLAG_RW | ST_FLAG_STRING,
 			20, NULL, "All outlets", SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
 		snmp_info_default("outlet.%i.desc", ST_FLAG_RW | ST_FLAG_STRING,
@@ -100,6 +102,27 @@ int main(void)
 	snmp_info = test_snmp_info;
 	dstate_setinfo("outlet.count", "%d", 1);
 	dstate_setinfo("outlet.desc", "%s", "All outlets");
+
+	expect_set(".1.3.6.1.4.1.9999.3", 'i', "230", TRUE);
+	failed += expect_result("integer setting with string metadata",
+		su_setvar("output.voltage.nominal", "230"), STAT_SET_HANDLED);
+	failed += check_set_calls("integer setting with string metadata", 1);
+
+	expect_set(".1.3.6.1.4.1.9999.3", 'i', "7", TRUE);
+	failed += expect_result("whitespace around integer setting",
+		su_setvar("output.voltage.nominal", " 7 "), STAT_SET_HANDLED);
+	failed += check_set_calls("whitespace around integer setting", 1);
+
+	expect_set("", 0, "", TRUE);
+	failed += expect_result("invalid integer setting",
+		su_setvar("output.voltage.nominal", "23x"), STAT_SET_CONVERSION_FAILED);
+	failed += expect_result("integer setting outside Integer32",
+		su_setvar("output.voltage.nominal", "2147483648"), STAT_SET_CONVERSION_FAILED);
+	failed += expect_result("integer setting below Integer32",
+		su_setvar("output.voltage.nominal", "-2147483649"), STAT_SET_CONVERSION_FAILED);
+	failed += expect_result("empty integer setting",
+		su_setvar("output.voltage.nominal", ""), STAT_SET_CONVERSION_FAILED);
+	failed += check_set_calls("invalid integer settings", 0);
 
 	expect_set("", 0, "", TRUE);
 	failed += expect_result("server-side outlet.desc",
