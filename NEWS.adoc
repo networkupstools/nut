@@ -22,8 +22,6 @@ PLANNED: Release notes for NUT 2.8.6 - what's new since 2.8.5
 
 https://github.com/networkupstools/nut/milestone/13
 
- - Added EB Elettronica EBK PRO 1-3K support to `nutdrv_qx` via RS232 and MEC0003 MegaUSB. USB support requires explicit protocol and subdriver selection.
-
  - (expected) Dynamic Mapping Files (DMF) feature supported, to allow
    the driver binaries to be built once and data mappings to be loaded
    and modernized on the fly (porting from 42ITy project)
@@ -422,6 +420,9 @@ https://github.com/networkupstools/nut/milestone/13
       making unknown-code handling explicit. [PR #3597]
 
  - `nutdrv_qx` driver updates:
+    * Added EB Elettronica EBK PRO 1-3K support via RS232 and MEC0003
+      MegaUSB, requiring explicit USB protocol and subdriver selection.
+      [PR #3911]
     * Added the `richcomm-svc` USB communication subdriver for older
       session-initialized Richcomm bridges. It configures the bridge before
       reusing the existing Armac command framing and Megatec protocol. Polling
