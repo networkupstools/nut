@@ -31,7 +31,7 @@
 #include "eaton-pdu-marlin-helpers.h"
 #endif
 
-#define EATON_PXG_MIB_VERSION "0.105"
+#define EATON_PXG_MIB_VERSION "0.106"
 
 /* Powerware UPS newer PXGX UPS cards (BladeUPS, ...) */
 #define EATON_PXGX_SYSOID	".1.3.6.1.4.1.534.2.12"
@@ -66,13 +66,13 @@
 #define PW_OID_BY_LINES		"1.3.6.1.4.1.534.1.5.2.0"	/* XUPS-MIB::xupsBypassNumPhases.0 */
 #define PW_OID_BY_VOLTAGE	"1.3.6.1.4.1.534.1.5.3.1.2"	/* XUPS-MIB::xupsBypassVoltage */
 
-#define PW_OID_BATTEST_START	"1.3.6.1.4.1.534.1.8.1"		/* XUPS-MIB::xupsTestBattery   set to startTest(1) to initiate test*/
+#define PW_OID_BATTEST_START	"1.3.6.1.4.1.534.1.8.1.0"		/* XUPS-MIB::xupsTestStart.0 */
 
 #define PW_OID_CONT_OFFDELAY	"1.3.6.1.4.1.534.1.9.1.0"		/* XUPS-MIB::xupsControlOutputOffDelay */
 #define PW_OID_CONT_ONDELAY	"1.3.6.1.4.1.534.1.9.2.0"		/* XUPS-MIB::xupsControlOutputOnDelay */
 #define PW_OID_CONT_OFFT_DEL	"1.3.6.1.4.1.534.1.9.3"		/* XUPS-MIB::xupsControlOutputOffTrapDelay */
 #define PW_OID_CONT_ONT_DEL	"1.3.6.1.4.1.534.1.9.4"		/* XUPS-MIB::xupsControlOutputOnTrapDelay */
-#define PW_OID_CONT_LOAD_SHED_AND_RESTART	"1.3.6.1.4.1.534.1.9.6"		/* XUPS-MIB::xupsLoadShedSecsWithRestart */
+#define PW_OID_CONT_LOAD_SHED_AND_RESTART	"1.3.6.1.4.1.534.1.9.6.0"		/* XUPS-MIB::xupsLoadShedSecsWithRestart.0 */
 
 #define PW_OID_CONF_OVOLTAGE	"1.3.6.1.4.1.534.1.10.1.0"	/* XUPS-MIB::xupsConfigOutputVoltage.0 */
 #define PW_OID_CONF_IVOLTAGE	"1.3.6.1.4.1.534.1.10.2.0"	/* XUPS-MIB::xupsConfigInputVoltage.0 */
@@ -95,7 +95,7 @@
 /* Delay before powering on in seconds */
 #define DEFAULT_ONDELAY	20
 /* Default shutdown.return delay in seconds */
-#define DEFAULT_SHUTDOWNDELAY	0
+#define DEFAULT_SHUTDOWNDELAY	"0"
 
 static info_lkp_t eaton_pxg_alarm_ob[] = {
 	info_lkp_default(1, "OB"),
@@ -682,14 +682,14 @@ static snmp_info_t eaton_pxg_mib[] = {
 	snmp_info_default("ambient.%i.contacts.2.status", ST_FLAG_STRING, 1.0, ".1.3.6.1.4.1.534.6.8.1.4.3.1.3.%i.2", "", SU_AMBIENT_TEMPLATE, &eaton_pxg_ambient_drycontacts_state_info[0]),
 
 	/* instant commands */
-	snmp_info_default("test.battery.start.quick", 0, 1, PW_OID_BATTEST_START, "",
-		SU_TYPE_CMD | SU_FLAG_OK, NULL),
+	snmp_info_with_arg("test.battery.start.quick", 0, 1, PW_OID_BATTEST_START, "1",
+		SU_TYPE_CMD | SU_FLAG_OK, NULL, SU_CMD_ARG_FIXED),
 	/* Shed load and restart when line power back on; cannot be canceled */
-	snmp_info_default("shutdown.return", 0, DEFAULT_SHUTDOWNDELAY, PW_OID_CONT_LOAD_SHED_AND_RESTART, "",
-		SU_TYPE_CMD | SU_FLAG_OK, NULL),
+	snmp_info_with_arg("shutdown.return", 0, 1, PW_OID_CONT_LOAD_SHED_AND_RESTART, DEFAULT_SHUTDOWNDELAY,
+		SU_TYPE_CMD | SU_FLAG_OK, NULL, SU_CMD_ARG_OFFDELAY),
 	/* Cancel output off, by writing 0 to xupsControlOutputOffDelay */
-	snmp_info_default("shutdown.stop", 0, 0, PW_OID_CONT_OFFDELAY, "",
-		SU_TYPE_CMD | SU_FLAG_OK, NULL),
+	snmp_info_with_arg("shutdown.stop", 0, 1, PW_OID_CONT_OFFDELAY, "0",
+		SU_TYPE_CMD | SU_FLAG_OK, NULL, SU_CMD_ARG_FIXED),
 	/* XUPS-MIB::xupsControlOutputOffDelay */
 	/* load off after 1 sec, shortest possible delay; 0 cancels */
 	snmp_info_default("load.off", 0, 1, PW_OID_CONT_OFFDELAY, "1",

@@ -236,6 +236,12 @@ typedef struct {
 typedef uint32_t snmp_info_flags_t; /* To extend when 32 bits become too congested */
 #define PRI_SU_FLAGS	PRIu32
 
+typedef enum {
+	SU_CMD_ARG_DEFAULT = 0, /* Use the caller's argument or the mapping default */
+	SU_CMD_ARG_FIXED,       /* Only the mapped integer is valid */
+	SU_CMD_ARG_OFFDELAY     /* Nonnegative Integer32 seconds, default from offdelay */
+} su_cmd_arg_t;
+
 typedef struct {
 	char         *info_type;  /* INFO_ or CMD_ element */
 	int           info_flags; /* flags to set in addinfo: see ST_FLAG_*
@@ -258,18 +264,21 @@ typedef struct {
 	                           * when/if we get more than 32 flag values.
 	                           */
 	info_lkp_t   *oid2info;   /* lookup table between OID and NUT values */
+	su_cmd_arg_t  cmd_arg;    /* integer command argument policy */
 } snmp_info_t;
 
 /* Help align with DMF branch codebase until it is merged */
 #if defined WITH_DMF_FUNCTIONS && WITH_DMF_FUNCTIONS
 # if defined WITH_DMF_LUA && WITH_DMF_LUA
-#  define snmp_info_default(_1, _2, _3, _4, _5, _6, _7)	{_1, _2, _3, _4, _5, _6, _7, NULL, NULL, NULL}
+#  define snmp_info_with_arg(_1, _2, _3, _4, _5, _6, _7, _arg)	{_1, _2, _3, _4, _5, _6, _7, NULL, NULL, NULL, _arg}
 # else
-#  define snmp_info_default(_1, _2, _3, _4, _5, _6, _7)	{_1, _2, _3, _4, _5, _6, _7, NULL, NULL}
+#  define snmp_info_with_arg(_1, _2, _3, _4, _5, _6, _7, _arg)	{_1, _2, _3, _4, _5, _6, _7, NULL, NULL, _arg}
 # endif /* WITH_DMF_LUA  */
 #else
-#  define snmp_info_default(_1, _2, _3, _4, _5, _6, _7)	{_1, _2, _3, _4, _5, _6, _7}
+#  define snmp_info_with_arg(_1, _2, _3, _4, _5, _6, _7, _arg)	{_1, _2, _3, _4, _5, _6, _7, _arg}
 #endif /* WITH_DMF_FUNCTIONS */
+#define snmp_info_default(_1, _2, _3, _4, _5, _6, _7) \
+	snmp_info_with_arg(_1, _2, _3, _4, _5, _6, _7, SU_CMD_ARG_DEFAULT)
 #define snmp_info_sentinel	snmp_info_default(NULL, 0, 0, NULL, NULL, 0, NULL)
 
 /* "flags" bits 0..9 */

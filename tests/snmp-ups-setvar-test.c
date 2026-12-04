@@ -1,4 +1,4 @@
-/* snmp-ups-setvar-test.c - focused tests for SNMP outlet settings
+/* snmp-ups-setvar-test.c - focused tests for SNMP settings and commands
  *
  * Copyright (C) 2026 Network UPS Tools contributors
  *
@@ -92,6 +92,10 @@ int main(void)
 			20, NULL, "Unavailable", SU_FLAG_ABSENT, NULL),
 		snmp_info_default("outlet.load.off", 0, 1,
 			".1.3.6.1.4.1.9999.2", "0", SU_TYPE_CMD | SU_FLAG_OK, NULL),
+		snmp_info_with_arg("shutdown.stop", 0, 1,
+			".1.3.6.1.4.1.9999.3", "0", SU_TYPE_CMD | SU_FLAG_OK, NULL, SU_CMD_ARG_FIXED),
+		snmp_info_with_arg("shutdown.return", 0, 1,
+			".1.3.6.1.4.1.9999.4", "0", SU_TYPE_CMD | SU_FLAG_OK, NULL, SU_CMD_ARG_OFFDELAY),
 		snmp_info_sentinel
 	};
 	const char *value;
@@ -141,6 +145,34 @@ int main(void)
 		su_instcmd("outlet.load.off", NULL), STAT_INSTCMD_FAILED);
 	failed += check_set_calls("failed exact outlet command", 1);
 
+	expect_set("", 0, "", TRUE);
+	failed += expect_result("conflicting cancellation argument",
+		su_instcmd("shutdown.stop", "37"), STAT_INSTCMD_INVALID);
+	failed += check_set_calls("conflicting cancellation argument", 0);
+
+	expect_set(".1.3.6.1.4.1.9999.3", 'i', "0", TRUE);
+	failed += expect_result("default cancellation value",
+		su_instcmd("shutdown.stop", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("default cancellation value", 1);
+
+	upsdrv_makevartable();
+	storeval(SU_VAR_OFFDELAY, "37");
+	expect_set(".1.3.6.1.4.1.9999.4", 'i', "37", TRUE);
+	failed += expect_result("configured return delay",
+		su_instcmd("shutdown.return", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("configured return delay", 1);
+
+	expect_set(".1.3.6.1.4.1.9999.4", 'i', "0", TRUE);
+	failed += expect_result("explicit zero return delay",
+		su_instcmd("shutdown.return", "0"), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("explicit zero return delay", 1);
+
+	expect_set("", 0, "", TRUE);
+	failed += expect_result("negative return delay",
+		su_instcmd("shutdown.return", "-1"), STAT_INSTCMD_INVALID);
+	failed += check_set_calls("negative return delay", 0);
+
+	vartab_free();
 	dstate_free();
 	snmp_info = NULL;
 

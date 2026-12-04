@@ -751,6 +751,10 @@ https://github.com/networkupstools/nut/milestone/13
       standard mappings, but publish no vendor values. [issue #3779]
 
  - `snmp-ups` driver updates:
+    * Fixed `test.battery.start.quick`, `shutdown.return` and `shutdown.stop`
+      for the `eaton_pw_nm2` and `eaton_pxg_ups` mappings. The commands
+      now use the correct scalar instances and defaults. `shutdown.return`
+      uses `offdelay` when the caller omits the delay. [PR #3887]
     * The `huawei` subdriver now reports output real power and power factor
       separately for each phase. It reports real power in watts and apparent
       power in volt-amperes. Unavailable phase power readings are omitted.

@@ -165,6 +165,17 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+- With the `eaton_pw_nm2` and `eaton_pxg_ups` mappings, the default
+  `snmp-ups` shutdown sequence can now request load shedding with restart.
+  On UPSes that support `shutdown.return`, an explicit argument gives the
+  delay in seconds. When omitted, including during default shutdown, the
+  command uses `offdelay`. With neither set, the delay is zero and the
+  request is for immediate output shutdown. The UPS restarts when utility
+  power is available. Once accepted, this request cannot be canceled.
+  `shutdown.stop` attempts to cancel a separate pending output-off delay.
+  A conflicting argument to `shutdown.stop` or `test.battery.start.quick`
+  is now rejected. [PR #3887]
+
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain watts or
   volt-amperes. The driver now reports those units directly. On three-phase

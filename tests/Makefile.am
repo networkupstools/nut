@@ -325,7 +325,7 @@ $(SNMP_UPS_TEST_DRIVER_SOURCES):
 TESTS += snmp-ups-setvar-test
 snmp_ups_setvar_test_SOURCES = snmp-ups-setvar-test.c
 nodist_snmp_ups_setvar_test_SOURCES = $(SNMP_UPS_TEST_DRIVER_SOURCES)
-snmp_ups_setvar_test_CFLAGS = $(AM_CFLAGS) $(LIBNETSNMP_CFLAGS) -DSNMP_UPS_SETOID_TEST=1
+snmp_ups_setvar_test_CFLAGS = $(AM_CFLAGS) $(LIBNETSNMP_CFLAGS) -DSNMP_UPS_SETOID_TEST=1 -DDRIVERS_MAIN_WITHOUT_MAIN=1
 snmp_ups_setvar_test_LDADD = $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBNETSNMP_LIBS) -lm
 snmp_ups_setvar_test_LDFLAGS = $(AM_LDFLAGS)
 if WITH_SSL
