@@ -54,6 +54,7 @@ $(top_builddir)/common/libnutconf.la \
 $(top_builddir)/common/libcommonclient.la \
 $(top_builddir)/common/libcommon.la \
 $(top_builddir)/common/libparseconf.la \
+$(top_builddir)/clients/libupsclient-version.h \
 $(top_builddir)/clients/libupsclient.la \
 $(top_builddir)/clients/libnutclient.la \
 $(top_builddir)/clients/libnutclientstub.la: dummy @dotMAKE@
@@ -67,7 +68,11 @@ $(top_builddir)/clients/upslog$(EXEEXT): dummy @dotMAKE@
 # (sub-makes are independent as far as trying to write into same files):
 $(top_builddir)/common/libcommon.la $(top_builddir)/common/libcommonclient.la: $(top_builddir)/common/libparseconf.la
 $(top_builddir)/common/libcommonversion.la: $(top_builddir)/include/nut_version.h
+$(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la
 $(top_builddir)/clients/libnutclientstub.la: $(top_builddir)/clients/libnutclient.la
+
+# Some of our tests below may build libnutscan; that compilation would require a generated header:
+$(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
 
 if ENABLE_SHARED_PRIVATE_LIBS
 
@@ -258,6 +263,41 @@ EXTRA_DIST += getvaluetest.c hidparser.c nutdrv_qx_cypress_utest.c
 endif !WITH_USB
 EXTRA_DIST += driver-stub-usb.c
 
+TESTS += bcmxcp_runtime_low_utest
+bcmxcp_runtime_low_utest_SOURCES = bcmxcp_runtime_low_utest.c
+bcmxcp_runtime_low_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_runtime_low_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_runtime_low_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_runtime_low_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+TESTS += bcmxcp_meter_map_utest
+bcmxcp_meter_map_utest_SOURCES = bcmxcp_meter_map_utest.c
+bcmxcp_meter_map_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_meter_map_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_meter_map_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_meter_map_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+if WITH_USB
+if WITH_LIBUSB_1_0
+TESTS += bcmxcp_usb_transport_utest
+bcmxcp_usb_transport_utest_SOURCES = bcmxcp_usb_transport_utest.c
+bcmxcp_usb_transport_utest_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS) -DDRIVERS_MAIN_WITHOUT_MAIN=1
+bcmxcp_usb_transport_utest_LDADD = $(top_builddir)/drivers/libdummy_libusb.la $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBUSB_LIBS) -lm
+else !WITH_LIBUSB_1_0
+EXTRA_DIST += bcmxcp_usb_transport_utest.c
+endif !WITH_LIBUSB_1_0
+else !WITH_USB
+EXTRA_DIST += bcmxcp_usb_transport_utest.c
+endif !WITH_USB
+
 if WITH_GPIO
 TESTS += gpiotest
 
@@ -292,6 +332,41 @@ endif ENABLE_SHARED_PRIVATE_LIBS
 driver_methods_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la
 driver_methods_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
 
+# The dstate_poll_test_LDADD below look odd, because dstate-poll-test
+# includes dstate.c directly. So we have to link the existing mock
+# main.lo object and common libraries instead of the complete mock
+# archive, which can import a second dstate binary implementation and
+# cause duplicate symbols when building with shared private libraries
+# as seen at least on macOS.
+# Linux build/check and distcheck-light, native macOS test suites in both
+# library modes, and both affected Windows tests in each mode passed.
+$(top_builddir)/drivers/libdummy_mockdrv_la-main.lo: $(top_builddir)/drivers/libdummy_mockdrv.la
+
+TESTS += dstate-poll-test
+dstate_poll_test_SOURCES = dstate-poll-test.c
+dstate_poll_test_LDADD = $(top_builddir)/drivers/libdummy_mockdrv_la-main.lo \
+	$(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la
+dstate_poll_test_CFLAGS = $(driver_methods_utest_CFLAGS)
+dstate_poll_test_DEPENDENCIES = $(driver_methods_utest_LDADD) $(top_srcdir)/drivers/dstate.c
+
+TESTS += bcmxcp_alarm_utest
+bcmxcp_alarm_utest_SOURCES = bcmxcp_alarm_utest.c
+bcmxcp_alarm_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_alarm_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_alarm_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_alarm_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+TESTS += bcmxcp_limits_utest
+bcmxcp_limits_utest_SOURCES = bcmxcp_limits_utest.c
+bcmxcp_limits_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_limits_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_limits_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_limits_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
 if WITH_SNMP
 SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c
 
@@ -315,6 +390,67 @@ endif !WITH_OPENSSL
   snmp_ups_setvar_test_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
 endif WITH_SSL
 endif WITH_SNMP
+
+# Exercise the actual scanner library-selection path without loading devices.
+if WITH_NUT_SCANNER
+NUTSCAN_TEST_CFLAGS = $(AM_CFLAGS) $(LIBLTDL_CFLAGS) -I$(top_srcdir)/tools/nut-scanner -I$(top_srcdir)/clients -I$(top_builddir)/clients
+NUTSCAN_SELECTION_TEST_LDADD = $(NUT_LIBCOMMON) $(LIBLTDL_LIBS) $(NETLIBS)
+nutscan-selection-test.c: $(top_builddir)/clients/libupsclient-version.h
+
+TESTS += nutscan-selection-test
+nutscan_selection_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=0
+nutscan_selection_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-distinct-test
+nutscan_selection_distinct_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_distinct_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=1
+nutscan_selection_distinct_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_distinct_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-equal-test
+nutscan_selection_equal_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_equal_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=2
+nutscan_selection_equal_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_equal_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-no-soname-test
+nutscan_selection_no_soname_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_no_soname_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=3
+nutscan_selection_no_soname_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_no_soname_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-no-file-test
+nutscan_selection_no_file_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_no_file_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=4
+nutscan_selection_no_file_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_no_file_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-alias-test
+nutscan_selection_alias_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_alias_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=5
+nutscan_selection_alias_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_alias_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-usb01-test
+nutscan_selection_usb01_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_usb01_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=6
+nutscan_selection_usb01_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_usb01_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-static-test
+nutscan_selection_static_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_static_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=7
+nutscan_selection_static_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_static_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-disabled-test
+nutscan_selection_disabled_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_disabled_test_CFLAGS = $(NUTSCAN_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=8
+nutscan_selection_disabled_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_disabled_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+endif WITH_NUT_SCANNER
 
 ### Optional tests which can not be built everywhere
 # List of src files for CppUnit tests
@@ -344,6 +480,10 @@ cppunittest_CXXFLAGS = $(AM_CXXFLAGS) $(CPPUNIT_CFLAGS) $(CPPUNIT_CXXFLAGS) $(CP
 cppunittest_LDFLAGS = $(CPPUNIT_LDFLAGS) $(CPPUNIT_LIBS)
 cppunittest_LDADD   = $(top_builddir)/clients/libnutclientstub.la
 cppunittest_LDADD  += $(top_builddir)/clients/libnutclient.la
+if ENABLE_SHARED_PRIVATE_LIBS
+# Code path involves str_split_listen() from str.c -> common lib
+cppunittest_LDADD  += $(NUT_LIBCOMMON)
+endif ENABLE_SHARED_PRIVATE_LIBS
 cppunittest_SOURCES = $(CPPUNITTESTSRC) $(CPPUNITTESTERSRC)
 
 # Currently nutconf and related codebase causes woes for static analysis

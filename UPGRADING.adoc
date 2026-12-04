@@ -33,12 +33,18 @@ Changes from 2.8.5 to 2.8.6
 
 - PLANNED: Keep track of any further API clean-up?
 
-- OpenSSL builds without `X509_V_ERR_HOSTNAME_MISMATCH` now retain
-  certificate verification errors even when a subject alternative name
-  matches. Connections using expired or not-yet-valid certificates can
-  therefore fail where they previously succeeded with verification enabled.
-  Renew expired certificates or correct certificate validity dates before
-  upgrading. [PR #3768]
+- `PyNUTClient` now decodes NUT escape sequences in server descriptions and
+  values exactly once. Applications which worked around the old behavior by
+  removing escape characters themselves should stop doing so. The existing
+  bytes/string return types are unchanged. [PR #3629]
+
+- Python's `nutauth.conf` reader now follows NUT quoting rules: single
+  quotes are literal characters, not string delimiters. Replace single
+  quotes used for grouping with double quotes, and quote or escape spaces
+  within values. Backslashes introduce literal characters rather than
+  being retained, and unquoted hashes begin comments. Pass unescaped
+  usernames and passwords to `PyNUTClient`; the client handles their wire
+  escaping. [PR #3629]
 
 - The `PACKAGE_VERSION` and `PACKAGE_STRING` macros in the generated
   `include/config.h` now only carry the base semantic version (e.g. `2.8.5`
@@ -51,6 +57,13 @@ Changes from 2.8.5 to 2.8.6
   The `@PACKAGE_VERSION@` and `@VERSION@` values substituted into Makefiles,
   `*.pc` files, packaging recipes and tarball names are not changed.
   [PR #3754 follow-up]
+
+- Windows builds of NUT now support only libusb-1.0; libusb-0.1
+  (libusb-win32 or libusb-compat) is no longer supported there, and
+  `--with-usb=libusb-0.1` fails. Packagers should depend on libusb-1.0
+  instead. USB devices previously bound to the libusb-win32
+  `libusb0.sys` driver must be re-bound to the WinUSB driver (e.g. with
+  the updated `wdi-simple` or with Zadig). [issue #1507, PR #3791]
 
 - The Perl `UPS::Nut` module now decodes NUT quoting and backslash escapes
   in query/list values and `nutauth.conf`, including include paths. Remove
@@ -112,6 +125,13 @@ Changes from 2.8.5 to 2.8.6
   with an explanation (and not proceed with insecure start-up like it could
   do before). [issue #3331, PR #3435]
 
+- OpenSSL builds without `X509_V_ERR_HOSTNAME_MISMATCH` now retain
+  certificate verification errors even when a subject alternative name
+  matches. Connections using expired or not-yet-valid certificates can
+  therefore fail where they previously succeeded with verification enabled.
+  Renew expired certificates or correct certificate validity dates before
+  upgrading. [PR #3768]
+
 - Enabled support for `nutauth.conf` files to provide credentials and/or
   SSL settings in clients which previously only did best-effort attempts at
   secure communications without an individual certificate, and only anonymously
@@ -164,6 +184,20 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   the driver exits ("Replies from the UPS stayed out of step with commands").
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
+
+- If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
+  of 1000 applied to per-phase output power readings to obtain watts or
+  volt-amperes. The driver now reports those units directly. On three-phase
+  systems, check any dashboards or alerts that used `output.L1.realpower`
+  or `output.L2.powerfactor` for phase C. Use `output.L3.realpower` and
+  `output.L3.powerfactor` for that phase. [PR #3863]
+
+- Deployments using `usbhid-ups` with a Minuteman UPS which reports USB ID
+  `05dd:a0a0` and has `productid` set in `ups.conf` used to get the
+  `delta_ups-hid` subdriver. The `tripplite-hid` subdriver, which corrects
+  this device's voltage and frequency readings, now handles it in all
+  cases, so the set of published variables changes somewhat (for example
+  `input.source` is no longer reported). [issue #1852, PR #3764]
 
 - The `huawei-ups2000` driver fixed two serious problems that affected all
   previous NUT versions. All `huawei-ups2000` users are strongly recommended
