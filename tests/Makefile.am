@@ -75,6 +75,9 @@ $(top_builddir)/common/libcommonversion.la: $(top_builddir)/include/nut_version.
 $(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la
 $(top_builddir)/clients/libnutclientstub.la: $(top_builddir)/clients/libnutclient.la
 
+# Some of our tests below may build libnutscan; that compilation would require a generated header:
+$(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
+
 if ENABLE_SHARED_PRIVATE_LIBS
 
 $(top_builddir)/common/libcommonversion-private.la \
