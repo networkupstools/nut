@@ -765,6 +765,10 @@ https://github.com/networkupstools/nut/milestone/13
       without a corresponding numbered outlet template, and restored handling
       of exact server-side outlet variables and commands. [issue #3360,
       PR #3610]
+    * The `apcc` subdriver now reads and sets `ups.delay.start` and
+      `ups.delay.shutdown` in seconds. A 60-second delay was previously
+      reported as 180 seconds, and setting 60 seconds requested only
+      20 seconds from the UPS. [PR #3882]
     * `apc` subdriver: exposed `ambient.temperature` from universal I/O
       sensors used with APC Network Management Card 3. [issue #3250, PR #3605]
     * Extended the XPPC-MIB subdriver (enterprise 935) to expose
