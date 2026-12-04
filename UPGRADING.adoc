@@ -165,6 +165,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+- If you use `snmp-ups` with the `hpe_epdu` mapping on a PDU with multiple
+  phases, check monitoring rules that read `input.L1.load`. That variable could
+  previously contain a reading from L2 or L3. Use `input.L2.load` and
+  `input.L3.load` to monitor those phases. [PR #3900]
+
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain watts or
   volt-amperes. The driver now reports those units directly. On three-phase
