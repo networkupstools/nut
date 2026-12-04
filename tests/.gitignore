@@ -62,8 +62,12 @@
 /parseconf-test
 /parseconf-test.log
 /parseconf-test.trs
+/raritan-px2-mib.c
 /snmp-ups-helpers.c
 /snmp-ups.c
+/snmp-ups-read-test
+/snmp-ups-read-test.log
+/snmp-ups-read-test.trs
 /snmp-ups-setvar-test
 /snmp-ups-setvar-test.log
 /snmp-ups-setvar-test.trs
