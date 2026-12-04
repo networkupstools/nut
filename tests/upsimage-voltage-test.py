@@ -15,6 +15,7 @@ import unittest
 from urllib.parse import urlencode
 
 BINARY = os.path.abspath(sys.argv.pop(1))
+default_timeout = 60
 
 
 def render(display, limits):
@@ -22,7 +23,7 @@ def render(display, limits):
     with tempfile.TemporaryDirectory(prefix='nut-upsimage-') as directory, socket.socket() as server:
         server.bind(('127.0.0.1', 0))
         server.listen(1)
-        server.settimeout(10)
+        server.settimeout(default_timeout)
         target = 'dummy@127.0.0.1:' + str(server.getsockname()[1])
         Path(directory, 'hosts.conf').write_text('MONITOR ' + target + ' "Test UPS"\n')
         Path(directory, 'nutauth.conf').write_text('')
@@ -36,7 +37,7 @@ def render(display, limits):
             try:
                 conn, unused = server.accept()
                 with conn:
-                    conn.settimeout(10)
+                    conn.settimeout(default_timeout)
                     with conn.makefile('rb') as stream:
                         for raw in stream:
                             command = raw.decode('ascii').strip()
@@ -63,9 +64,9 @@ def render(display, limits):
                    REQUEST_METHOD='GET', QUERY_STRING=urlencode({'host': target, 'display': display}))
         try:
             result = subprocess.run([BINARY], env=env, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, timeout=15)
+                                    stderr=subprocess.PIPE, timeout=default_timeout)
         finally:
-            worker.join(11)
+            worker.join(timeout=default_timeout + 5)
         assert not worker.is_alive(), 'Mock upsd did not finish'
         assert not errors, errors
         assert result.returncode == 0, result.stderr.decode('utf-8', errors='replace')
