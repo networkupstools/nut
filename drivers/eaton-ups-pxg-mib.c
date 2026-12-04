@@ -31,7 +31,7 @@
 #include "eaton-pdu-marlin-helpers.h"
 #endif
 
-#define EATON_PXG_MIB_VERSION "0.105"
+#define EATON_PXG_MIB_VERSION "0.106"
 
 /* Powerware UPS newer PXGX UPS cards (BladeUPS, ...) */
 #define EATON_PXGX_SYSOID	".1.3.6.1.4.1.534.2.12"
@@ -79,7 +79,7 @@
 #define PW_OID_CONF_POWER	"1.3.6.1.4.1.534.1.10.3.0"	/* XUPS-MIB::xupsConfigOutputWatts.0 */
 #define PW_OID_CONF_FREQ	"1.3.6.1.4.1.534.1.10.4.0"	/* XUPS-MIB::xupsConfigOutputFreq.0 */
 
-#define PW_OID_ALARMS		"1.3.6.1.4.1.534.1.7.1.0"		/* XUPS-MIB::xupsAlarms */
+#define PW_OID_ALARM_GROUP	"1.3.6.1.4.1.534.1.7"		/* XUPS-MIB::xupsAlarm */
 #define PW_OID_ALARM_OB		"1.3.6.1.4.1.534.1.7.3"		/* XUPS-MIB::xupsOnBattery */
 #define PW_OID_ALARM_LB		"1.3.6.1.4.1.534.1.7.4"		/* XUPS-MIB::xupsLowBattery */
 
@@ -721,7 +721,7 @@ static snmp_info_t eaton_pxg_mib[] = {
 	snmp_info_default("outlet.%i.load.on.delay", 0, 1, ".1.3.6.1.4.1.534.1.12.2.1.4.%i",
 		NULL, SU_TYPE_CMD | SU_OUTLET, NULL),
 
-	snmp_info_default("ups.alarms", 0, 1.0, PW_OID_ALARMS, "",
+	snmp_info_default("ups.alarms", 0, 1.0, PW_OID_ALARM_GROUP, NULL,
 		0, NULL),
 
 	/* end of structure. */
@@ -830,4 +830,6 @@ static alarms_info_t eaton_pxg_alarms[] = {
 	{ NULL, NULL, NULL }
 } ;
 
-mib2nut_info_t	eaton_pxg_ups = { "eaton_pxg_ups", EATON_PXG_MIB_VERSION, NULL, PW_OID_MODEL_NAME, eaton_pxg_mib, EATON_PXGX_SYSOID , eaton_pxg_alarms };
+static const alarm_table_t eaton_pxg_alarms_table = { ".2.1.2", ASN_OBJECT_ID, eaton_pxg_alarms };
+
+mib2nut_info_t	eaton_pxg_ups = { "eaton_pxg_ups", EATON_PXG_MIB_VERSION, NULL, PW_OID_MODEL_NAME, eaton_pxg_mib, EATON_PXGX_SYSOID , &eaton_pxg_alarms_table };

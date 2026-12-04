@@ -22,7 +22,7 @@
 
 #include "bestpower-mib.h"
 
-#define BESTPOWER_MIB_VERSION		"0.40"
+#define BESTPOWER_MIB_VERSION		"0.41"
 #define BESTPOWER_OID_MODEL_NAME	".1.3.6.1.4.1.2947.1.1.2.0"
 
 /*
@@ -39,6 +39,15 @@ static info_lkp_t bestpower_power_status[] = {
 	info_lkp_default(2, "OB"),
 	info_lkp_sentinel
 };
+
+/* upsAlarmName identifies active alarms independently of their row indices. */
+static const alarms_info_t bestpower_alarms[] = {
+	{ "3", "LB", NULL },  /* nearLowBattery: inverter near its low-voltage limit */
+	{ "4", "LB", NULL },  /* lowBattery: inverter reached its low-voltage cutoff */
+	{ NULL, NULL, NULL }
+};
+
+static const alarm_table_t bestpower_alarms_table = { ".3.1.2", ASN_INTEGER, bestpower_alarms };
 
 /* Snmp2NUT lookup table for Best Power MIB */
 static snmp_info_t bestpower_mib[] = {
@@ -71,6 +80,8 @@ static snmp_info_t bestpower_mib[] = {
 	snmp_info_default("ups.status", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2947.1.2.1.0", "",
 		0 /*SU_STATUS_PWR*/, &bestpower_power_status[0]),
 
+	snmp_info_default("ups.alarms", 0, 1.0, ".1.3.6.1.4.1.2947.1.8", NULL, 0, NULL),
+
 	/* Battery runtime is expressed in minutes */
 	snmp_info_default("battery.runtime", 0, 60.0, ".1.3.6.1.4.1.2947.1.2.3.0", "",
 		0, NULL),
@@ -88,4 +99,4 @@ static snmp_info_t bestpower_mib[] = {
 } ;
 
 mib2nut_info_t	bestpower = { "bestpower", BESTPOWER_MIB_VERSION, NULL,
-	BESTPOWER_OID_MODEL_NAME, bestpower_mib, BESTPOWER_SYSOID, NULL };
+	BESTPOWER_OID_MODEL_NAME, bestpower_mib, BESTPOWER_SYSOID, &bestpower_alarms_table };
