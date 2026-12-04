@@ -165,12 +165,23 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+- For `snmp-ups` with the `vertiv` mapping, change monitoring rules that
+  read active power from `output.power` to read `output.realpower` (watts).
+  Use `output.power` (VA) for apparent power in place of
+  `output.power.apparent`. [PR #3901]
+
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain watts or
   volt-amperes. The driver now reports those units directly. On three-phase
   systems, check any dashboards or alerts that used `output.L1.realpower`
   or `output.L2.powerfactor` for phase C. Use `output.L3.realpower` and
   `output.L3.powerfactor` for that phase. [PR #3863]
+
+- For Raritan PX2 PDUs, update dashboards that read `input.load` to use
+  `input.current` in amperes. The earlier reading used a fixed scale
+  and did not represent a percentage. Remove any manual current scale
+  adjustment. Treat `outlet.N.id` as text to preserve the physical
+  outlet label, including any letters or leading zeroes. [PR #3899]
 
 - Deployments using `usbhid-ups` with a Minuteman UPS which reports USB ID
   `05dd:a0a0` and has `productid` set in `ups.conf` used to get the

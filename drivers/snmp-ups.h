@@ -430,6 +430,18 @@ bool_t nut_snmp_get_str(const char *OID, char *buf, size_t buf_len,
 	info_lkp_t *oid2info);
 bool_t nut_snmp_get_oid(const char *OID, char *buf, size_t buf_len);
 bool_t nut_snmp_get_int(const char *OID, long *pval);
+/* Exact scalar reads for mappings which distinguish unsupported metadata
+ * from communication errors and require the declared ASN.1 type. */
+typedef enum {
+	SNMP_READ_VALUE, SNMP_READ_MISSING, SNMP_READ_INVALID, SNMP_READ_ERROR
+} snmp_read_result_t;
+#ifdef SNMP_UPS_READ_TEST
+int nut_snmp_test_response(struct snmp_pdu *request, struct snmp_pdu **response);
+#endif
+snmp_read_result_t nut_snmp_get_text(const char *object, char *buf, size_t size);
+snmp_read_result_t nut_snmp_get_uint32(const char *object, u_char type, uint32_t *value);
+bool_t nut_snmp_format_decimal(char *buf, size_t size, uint32_t value,
+	uint32_t places);
 bool_t nut_snmp_set(const char *OID, char type, const char *value);
 bool_t nut_snmp_set_str(const char *OID, const char *value);
 bool_t nut_snmp_set_int(const char *OID, long value);

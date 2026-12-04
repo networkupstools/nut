@@ -183,7 +183,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.42"
+#define DRIVER_VERSION	"1.43"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -1440,6 +1440,119 @@ static struct snmp_pdu *do_nut_snmp_get(const char *OID, int log_unhandled_loudl
 struct snmp_pdu *nut_snmp_get(const char *OID)
 {
 	return do_nut_snmp_get(OID, 1);
+}
+
+/* An optional object can be missing without the agent being unreachable.
+ * Keep these results distinct for mappings which use an optional default.
+ * On success the caller owns the response PDU. */
+static snmp_read_result_t nut_snmp_get_typed(const char *object, u_char type, struct snmp_pdu **result)
+{
+	oid name[MAX_OID_LEN];
+	size_t name_len = MAX_OID_LEN;
+	struct snmp_pdu *request, *response = NULL;
+	struct variable_list *var;
+	snmp_read_result_t outcome = SNMP_READ_ERROR;
+	int status;
+
+	*result = NULL;
+	if (!snmp_parse_oid(object, name, &name_len))
+		return SNMP_READ_ERROR;
+	request = snmp_pdu_create(SNMP_MSG_GET);
+	if (!request)
+		return SNMP_READ_ERROR;
+	if (!snmp_add_null_var(request, name, name_len)) {
+		snmp_free_pdu(request);
+		return SNMP_READ_ERROR;
+	}
+
+#ifdef SNMP_UPS_READ_TEST
+	status = nut_snmp_test_response(request, &response);
+#else
+	status = snmp_synch_response(g_snmp_sess_p, request, &response);
+#endif
+	if (status != STAT_SUCCESS || !response || response->command != SNMP_MSG_RESPONSE)
+		goto cleanup;
+	var = response->variables;
+	if (!var || var->next_variable || snmp_oid_compare(var->name, var->name_length, name, name_len))
+		goto cleanup;
+	if (response->version == SNMP_VERSION_1 && response->errstat == SNMP_ERR_NOSUCHNAME
+	 && response->errindex == 1) {
+		outcome = SNMP_READ_MISSING;
+	} else if (response->errstat == SNMP_ERR_NOERROR) {
+		if (var->type == SNMP_NOSUCHOBJECT || var->type == SNMP_NOSUCHINSTANCE)
+			outcome = SNMP_READ_MISSING;
+		else if (var->type == type) {
+			*result = response;
+			return SNMP_READ_VALUE;
+		} else
+			outcome = SNMP_READ_INVALID;
+	}
+
+cleanup:
+	if (response)
+		snmp_free_pdu(response);
+	return outcome;
+}
+
+snmp_read_result_t nut_snmp_get_text(const char *object, char *buf, size_t size)
+{
+	struct snmp_pdu *response = NULL;
+	struct variable_list *var;
+	snmp_read_result_t result = nut_snmp_get_typed(object, ASN_OCTET_STR, &response);
+
+	if (result != SNMP_READ_VALUE)
+		return result;
+	var = response->variables;
+	if (!var->val.string || !var->val_len || var->val_len >= size
+	 || memchr(var->val.string, '\0', var->val_len)) {
+		result = SNMP_READ_INVALID;
+	} else {
+		memcpy(buf, var->val.string, var->val_len);
+		buf[var->val_len] = '\0';
+	}
+	snmp_free_pdu(response);
+	return result;
+}
+
+snmp_read_result_t nut_snmp_get_uint32(const char *object, u_char type, uint32_t *value)
+{
+	struct snmp_pdu *response;
+	snmp_read_result_t result;
+	long *number;
+
+	if (type != ASN_GAUGE && type != ASN_INTEGER)
+		return SNMP_READ_INVALID;
+	result = nut_snmp_get_typed(object, type, &response);
+	if (result != SNMP_READ_VALUE)
+		return result;
+	number = response->variables->val.integer;
+	if (!number || (type == ASN_INTEGER && *number < 0))
+		result = SNMP_READ_INVALID;
+	else
+		*value = (uint32_t)*number;	/* Net-SNMP stores Gauge32 in a native long. */
+	snmp_free_pdu(response);
+	return result;
+}
+
+/* Place the decimal point in the unsigned reading without rounding.
+ * Bound the padding before using a device-supplied decimal position. */
+bool_t nut_snmp_format_decimal(char *buf, size_t size, uint32_t value, uint32_t places)
+{
+	int length;
+
+	if (size < 2 || places >= size - 1 || places >= INT_MAX)
+		return FALSE;
+	length = snprintf(buf, size, "%0*" PRIu32, (int)places + 1, value);
+	if (length < 1 || (size_t)length >= size)
+		return FALSE;
+	if (places) {
+		char *point = buf + (size_t)length - places;
+		if ((size_t)length == size - 1)
+			return FALSE;
+		memmove(point + 1, point, (size_t)places + 1);
+		*point = '.';
+	}
+	return TRUE;
 }
 
 static bool_t decode_str(struct snmp_pdu *pdu, char *buf, size_t buf_len, info_lkp_t *oid2info)
@@ -3032,13 +3145,21 @@ static int extract_template_number_from_snmp_info_t(const char* varname)
 /* process a single data from a walk */
 bool_t get_and_process_data(int mode, snmp_info_t *su_info_p)
 {
-	bool_t status = FALSE;
+	bool_t status;
+	bool_t px2_current = su_info_p->OID && !strcmp(su_info_p->OID, RARITAN_PX2_OID_INLET_CURRENT);
+	bool_t vertiv_output = su_info_p->OID && (!strcmp(su_info_p->OID, VERTIV_OUTPUT_WATTS)
+		|| !strcmp(su_info_p->OID, VERTIV_OUTPUT_VA));
 
 	upsdebugx(1, "%s: %s (%s)", __func__,
-		su_info_p->info_type, su_info_p->OID);
+		su_info_p->info_type, NUT_STRARG(su_info_p->OID));
 
 	/* ok, update this element. */
-	status = su_ups_get(su_info_p);
+	if (px2_current)
+		status = raritan_px2_get_input_current(su_info_p);
+	else if (vertiv_output)
+		status = vertiv_get_output_power(su_info_p);
+	else
+		status = su_ups_get(su_info_p);
 	upsdebugx(4, "%s: su_ups_get returned %d", __func__, status);
 
 	/* set stale flag if data is stale, clear if not. */
@@ -3056,7 +3177,7 @@ bool_t get_and_process_data(int mode, snmp_info_t *su_info_p)
 		}
 		dstate_dataok();
 	} else {
-		if (mode == SU_WALKMODE_INIT) {
+		if (mode == SU_WALKMODE_INIT && !px2_current && !vertiv_output) {
 			/* handle unsupported vars */
 			upsdebugx(4, "%s: Disabling var '%s'", __func__, su_info_p->info_type);
 			su_info_p->flags &= ~SU_FLAG_OK;
