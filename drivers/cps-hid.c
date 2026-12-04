@@ -522,6 +522,39 @@ static int cps_claim(HIDDevice_t *hd) {
  * voltage limits as being more appropriate.
  */
 
+/* Some CyberPower 0764:0501/0601 firmwares declare a Logical Maximum that is
+ * narrower than the Size of their voltage item (e.g. LogMax 255 or 511
+ * for a 16-bit item), while the device sends the full field in 0.1 V units
+ * (e.g. 2322 = 232.2 V). GetValue() masks the wire value to the bit width
+ * of LogMax, so the value gets truncated (2322 -> 18 -> "1.8 V").
+ * Widen such items to the full range of their Size.
+ * Returns 1 if LogMax was changed, 0 otherwise.
+ */
+static int cps_widen_voltage_logmax(HIDData_t *pData, const char *name)
+{
+	long sizeMax;
+
+	if (pData->Size <= 8 || pData->Size > 32) {
+		return 0;
+	}
+
+	if (cps_phys_scale_active(pData)) {
+		upsdebugx(3, "SKIPPING Report Descriptor fix for %s: "
+			"physical scaling in effect", name);
+		return 0;
+	}
+
+	sizeMax = (1L << pData->Size) - 1;
+	if (pData->LogMax >= sizeMax) {
+		return 0;
+	}
+
+	upsdebugx(3, "Fixing Report Descriptor: set %s LogMax = %ld "
+		"(was %ld)", name, sizeMax, pData->LogMax);
+	pData->LogMax = sizeMax;
+	return 1;
+}
+
 static int cps_fix_report_desc(HIDDevice_t *pDev, HIDDesc_t *pDesc_arg) {
 	HIDData_t *pData;
 	int	retval = 0;
@@ -737,6 +770,19 @@ static int cps_fix_report_desc(HIDDevice_t *pDev, HIDDesc_t *pDesc_arg) {
 					retval = 1;
 				}
 			}
+		}
+	}
+
+	/* Input and output voltage: see cps_widen_voltage_logmax() */
+	if ((pData=FindObject_with_ID_Node(pDesc_arg, 15 /* 0x0F */, USAGE_POW_VOLTAGE))) {
+		if (cps_widen_voltage_logmax(pData, "Input Voltage")) {
+			retval = 1;
+		}
+	}
+
+	if ((pData=FindObject_with_ID_Node(pDesc_arg, 18 /* 0x12 */, USAGE_POW_VOLTAGE))) {
+		if (cps_widen_voltage_logmax(pData, "Output Voltage")) {
+			retval = 1;
 		}
 	}
 
