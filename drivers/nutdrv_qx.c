@@ -58,7 +58,7 @@
 #	define DRIVER_NAME	"Generic Q* Serial driver"
 #endif	/* QX_USB */
 
-#define DRIVER_VERSION	"0.58"
+#define DRIVER_VERSION	"0.59"
 
 #ifdef QX_SERIAL
 #	include "serial.h"
@@ -80,6 +80,7 @@
 #include "nutdrv_qx_mustek.h"
 #include "nutdrv_qx_omron.h"
 #include "nutdrv_qx_q1.h"
+#include "nutdrv_qx_ebkpro.h"
 #include "nutdrv_qx_q2.h"
 #include "nutdrv_qx_q6.h"
 #include "nutdrv_qx_voltronic.h"
@@ -108,6 +109,7 @@ static subdriver_t	*subdriver_list[] = {
 	&zinto_subdriver,
 	&masterguard_subdriver,
 	&hunnox_subdriver,
+	&ebkpro_subdriver,
 	&ablerex_subdriver,
 	&santak_subdriver,
 	&innovart31_subdriver,
@@ -1835,6 +1837,164 @@ static int	hunnox_command(const char *cmd, size_t cmdlen, char *buf, size_t bufl
 		return 0;
 	}
 
+	return ret;
+}
+
+
+/* EB Elettronica EBKPRO 1-3K / MEC0003 MegaUSB transport.
+ * This is intentionally separate from Hunnox: MEC0003 uses different
+ * USB string selectors, request lengths and command completion semantics.
+ * Explicit subdriver=ebkpro is required (0001:0000 is not a unique VID:PID).
+ */
+static int	ebkpro_command(const char *cmd, size_t cmdlen, char *buf, size_t buflen)
+{
+	const struct {
+		const char *cmd;
+		int index;
+		int length;
+		int completion_only;
+	} commands[] = {
+		{ "Q1\r", 0x03, 0x66, 0 },
+		{ "I\r",  0x0c, 0x66, 0 },
+		{ "F\r",  0x0d, 0x66, 0 },
+		{ "BL\r", 0xf3, 0x66, 0 },
+		{ "T\r",  0x04, 0x66, 1 },
+		{ "TL\r", 0x05, 0x66, 1 },
+		{ "CT\r", 0x0b, 0x66, 1 },
+		{ "Q\r",  0x07, 0x66, 1 },
+		{ NULL, 0, 0, 0 }
+	};
+	int index = 0, length = 0, completion_only = 0, ret;
+	size_t i;
+	double n = -1;
+	int m = -1;
+	int parsed = 0;
+	char cmd_response[256];
+
+	if (buflen > INT_MAX)
+		buflen = INT_MAX - 1;
+	if (buflen < 102) {
+		upsdebugx(1, "EBKPRO: USB receive buffer too small");
+		return -1;
+	}
+
+	for (i = 0; commands[i].cmd; i++) {
+		if (strlen(commands[i].cmd) == cmdlen &&
+		    !memcmp(cmd, commands[i].cmd, cmdlen)) {
+			index = commands[i].index;
+			length = commands[i].length;
+			completion_only = commands[i].completion_only;
+			break;
+		}
+	}
+
+	if (!index && (cmdlen == 0 || cmd[cmdlen - 1] != '\r')) {
+		upsdebugx(2, "EBKPRO: rejecting unterminated command");
+		return snprintf(buf, buflen, "%.*s", (int)cmdlen, cmd);
+	}
+
+	if (!index) {
+		/* Match the complete command including the trailing CR.  Partial
+		 * sscanf matches must never turn malformed input into power actions.
+		 */
+		if (sscanf(cmd, "T%d\r%n", &m, &parsed) == 1 &&
+		    parsed == (int)cmdlen && m >= 1 && m <= 99) {
+			index = 0x06;
+			length = 0x64 + m;
+			completion_only = 1;
+		} else {
+			parsed = 0;
+			if (sscanf(cmd, "S%lfR%d\r%n", &n, &m, &parsed) == 2 &&
+			    parsed == (int)cmdlen && fabs(n - 1.0) < 0.001 &&
+			    (m == 1 || m == 2)) {
+				/* Validated S01R0001 and S01R0002 profiles. */
+				index = 0x10;
+				length = 0x04;
+				completion_only = 1;
+			} else if (parsed == (int)cmdlen && m == 0 &&
+			           fabs(n - 1.0) < 0.001) {
+				/* Validated S01R0000 profile. */
+				index = 0x58;
+				length = 0x66;
+				completion_only = 1;
+			} else {
+				parsed = 0;
+				if (sscanf(cmd, "S%lf\r%n", &n, &parsed) == 1 &&
+				    parsed == (int)cmdlen && fabs(n - 1.0) < 0.001) {
+					index = 0x58;
+					length = 0x66;
+					completion_only = 1;
+				}
+			}
+		}
+		if (!index) {
+			/* Do not transfer unvalidated command profiles. */
+			upsdebugx(2, "EBKPRO: unsupported command: %.*s",
+				(int)strcspn(cmd, "\r"), cmd);
+			return snprintf(buf, buflen, "%.*s", (int)cmdlen, cmd);
+		}
+	}
+
+	/* Timed test requests use wLength=0x64+n, up to 199 bytes.
+	 * That is a USB transfer size, not the Qx response buffer size.
+	 */
+	if (length > (completion_only ? (int)sizeof(cmd_response) : (int)buflen)) {
+		upsdebugx(1, "EBKPRO: unsupported USB request length %d", length);
+		return -1;
+	}
+
+	upsdebugx(4, "EBKPRO: selector=0x%02x length=0x%02x", (unsigned int)index, (unsigned int)length);
+
+	/* The string descriptor responses use UTF-16LE and a fixed language ID.
+	 * The explicit langid_fix=0x0409 is required by this transport.
+	 * On tested hardware the completion for write commands may have no ACK.
+	 */
+	if (langid_fix != 0x0409) {
+		upsdebugx(1, "EBKPRO: configure langid_fix=0x0409");
+		return -1;
+	}
+
+	ret = usb_get_string(udev, index, langid_fix,
+		(usb_ctrl_charbuf)(completion_only ? cmd_response : buf), length);
+	if (ret < 0) {
+		upsdebugx(2, "EBKPRO: transfer error: %s", nut_usb_strerror(ret));
+		return ret;
+	}
+
+	/* Preserve the hardware-validated V4 completion-only semantics:
+	 * some MegaUSB power commands complete without response payload.
+	 * A negative USB result above is a transfer failure; zero alone is
+	 * not evidence that the physical command was rejected.
+	 */
+	if (completion_only) {
+		/* The actual USB transfer completed.  MegaUSB need not return an
+		 * ASCII ACK for operational commands.  Never retry power actions
+		 * automatically after an ambiguous result.
+		 */
+		upsdebugx(3, "EBKPRO: command transfer completed, result=%d", ret);
+		memset(buf, 0, buflen);
+		return 0;
+	}
+
+	if (ret == 0) {
+		upsdebugx(2, "EBKPRO: empty telemetry response");
+		return -1;
+	}
+
+	if (ret < 2 || ret != (unsigned char)buf[0] ||
+	    (unsigned char)buf[1] != 0x03 || (ret & 1)) {
+		upsdebugx(1, "EBKPRO: invalid USB string descriptor");
+		return -1;
+	}
+	{
+		size_t di = 0, si;
+		size_t size = (unsigned char)buf[0];
+		for (si = 2; si + 1 < size && di + 1 < buflen; si += 2)
+			buf[di++] = buf[si + 1] ? '?' : buf[si];
+		buf[di] = '\0';
+		ret = (int)di;
+	}
+	upsdebugx(3, "EBKPRO read: %.*s", (int)strcspn(buf, "\r"), buf);
 	return ret;
 }
 
@@ -3669,6 +3829,7 @@ void	upsdrv_shutdown(void)
 			{ "krauler", &krauler_command },
 			{ "fabula", &fabula_command },
 			{ "hunnox", &hunnox_command },
+			{ "ebkpro", &ebkpro_command },
 			{ "fuji", &fuji_command },
 			{ "sgs", &sgs_command },
 			{ "snr", &snr_command },
@@ -3822,6 +3983,10 @@ void	upsdrv_updateinfo(void)
 	upsdebugx(1, "%s...", __func__);
 
 	time(&now);
+
+	/* Only EBKPRO retries missing F nominal ratings at 5/10/20/60s. */
+	if (subdriver == &ebkpro_subdriver)
+		ebkpro_retry_ratings(now);
 
 	/* Clear status buffer before beginning */
 	status_init();
@@ -4670,6 +4835,21 @@ static int	subdriver_matcher(void)
 {
 	const char	*protocol = getval("protocol");
 	int		i;
+
+#ifdef QX_USB
+#ifndef TESTING
+	/* The MegaUSB transport must use its dedicated Qx mapping.  Existing
+	 * installations often specify protocol=q1; preserve that configuration
+	 * when subdriver=ebkpro was explicitly selected.
+	 */
+	if (getval("subdriver") &&
+	    !strcasecmp(getval("subdriver"), "ebkpro") &&
+	    (!protocol || !strcasecmp(protocol, "q1"))) {
+		protocol = "ebkpro";
+		upsdebugx(2, "EBKPRO: selecting dedicated Qx mapping");
+	}
+#endif
+#endif
 
 	upsdebugx(2, "%s...", __func__);
 
