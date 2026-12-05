@@ -336,6 +336,8 @@ https://github.com/networkupstools/nut/milestone/13
  - `bcmxcp` driver updates:
     * Validate current-alarm response lengths against the alarm map, preserving
       the last complete alarm state when a response is truncated or overlong.
+    * Validate battery charger status against the received ABM data, clearing
+      stale status when a battery response provides no usable ABM entry.
 
  - `bestups` driver updates:
     * Fixed Megatec Q1 parser to expect specific response format and avoid
