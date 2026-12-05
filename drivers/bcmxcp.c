@@ -116,7 +116,7 @@ TODO List:
 #include "bcmxcp.h"
 
 #define DRIVER_NAME	"BCMXCP UPS driver"
-#define DRIVER_VERSION	"0.40"
+#define DRIVER_VERSION	"0.41"
 
 #define MAX_NUT_NAME_LENGTH 128
 #define NUT_OUTLET_POSITION   7
@@ -169,7 +169,7 @@ static float calculate_ups_load(const unsigned char *data);
 static const char *nut_find_infoval(info_lkp_t *xcp2info, const double value, const bool_t debug_output_nonexisting);
 
 /* static const char *FreqTol[3] = {"+/-2%", "+/-5%", "+/-7"}; */
-static const char *ABMStatus[4] = {
+static const char *const ABMStatus[] = {
 	"charging",
 	"discharging",
 	"floating",
@@ -1678,6 +1678,57 @@ void upsdrv_initinfo(void)
 	upsh.setvar = setvar;
 }
 
+static const char *get_abm_status(const unsigned char *answer, ssize_t answer_len)
+{
+	size_t count_offset;
+	uint16_t strings, count, status;
+
+	if (!get_response_byte(answer, answer_len, BCMXCP_BATTDATA_BLOCK_NUMBER_OF_STRINGS, &strings)) {
+		return NULL;
+	}
+
+	/* XCP Rev C1 section 5.7: each reporting string has one status byte,
+	 * followed by the ABM count and the ABM statuses, internal first. */
+	count_offset = BCMXCP_BATTDATA_BLOCK_NUMBER_OF_STRINGS + 1U + strings;
+	if (!get_response_byte(answer, answer_len, count_offset, &count)
+		|| count == 0
+		|| count > (size_t)answer_len - count_offset - 1U
+	) {
+		return NULL;
+	}
+
+	status = answer[count_offset + 1U];
+	if (status == 0 || status > SIZEOF_ARRAY(ABMStatus)) {
+		return NULL;
+	}
+
+	return ABMStatus[status - 1U];
+}
+
+static void update_battery_data(const unsigned char *answer, ssize_t answer_len)
+{
+	uint16_t test_status;
+	const char *status;
+
+	if (get_response_byte(answer, answer_len, BCMXCP_BATTDATA_BLOCK_BATT_TEST_STATUS, &test_status)) {
+		status = nut_find_infoval(batt_test_info, test_status, TRUE);
+		if (status != NULL) {
+			dstate_setinfo("ups.test.result", "%s", status);
+			upsdebugx(2, "Battery Status = %s (%u)", status, (unsigned int)test_status);
+		} else {
+			upsdebugx(1, "Failed to extract Battery Status from answer");
+		}
+	}
+
+	status = get_abm_status(answer, answer_len);
+	if (status != NULL) {
+		dstate_setinfo("battery.charger.status", "%s", status);
+		upsdebugx(2, "ABM Status = %s", status);
+	} else {
+		dstate_delinfo("battery.charger.status");
+	}
+}
+
 void upsdrv_updateinfo(void)
 {
 	unsigned char answer[PW_ANSWER_MAX_SIZE];
@@ -1687,8 +1738,6 @@ void upsdrv_updateinfo(void)
 	ssize_t res;
 	uint16_t value;
 	bool_t has_ups_load = FALSE;
-	int batt_status = 0;
-	const char *nutvalue;
 	float calculated_load;
 
 	/* Get info from UPS */
@@ -1820,47 +1869,14 @@ void upsdrv_updateinfo(void)
 		status_commit();
 	}
 
-	/* Get battery info from UPS, if exist */
+	/* Get battery data from the UPS. */
 	res = command_read_sequence(PW_BATTERY_REQ, answer);
-	if (res <= 0)
-	{
+	if (res <= 0) {
 		upsdebugx(1, "Failed to read Battery Status from UPS");
-	}
-	else
-	{
-		/* Only parse the status (first byte)
-		 *  Powerware 5115 RM output:
-		 *   02 00 78 1d 42 00 e0 17 42 1e 00 00 00 00 00 00 00 00 00 01 03
-		 *  Powerware 9130 output:
-		 *   03 0a d7 25 42 0a d7 25 42 00 9a 19 6d 43 cd cc 4c 3e 01 00 01 03
-		 */
+	} else {
 		upsdebug_hex(2, "Battery Status", answer, (size_t)res);
-		batt_status = answer[BCMXCP_BATTDATA_BLOCK_BATT_TEST_STATUS];
-
-		if ((nutvalue = nut_find_infoval(batt_test_info, batt_status, TRUE)) != NULL) {
-			dstate_setinfo("ups.test.result", "%s", nutvalue);
-			upsdebugx(2, "Battery Status = %s (%i)", nutvalue, batt_status);
-		}
-		else {
-			upsdebugx(1, "Failed to extract Battery Status from answer");
-		}
-
-		/*Extracting internal batteries ABM status*/
-		/*Placed first in ABM statuses list. For examples above - on position BCMXCP_BATTDATA_BLOCK_NUMBER_OF_STRINGS (18):
-		PW5115RM - 0 - no external strings, no status bytes,
-		so next byte (19) - number of ABM statuses, next (20) - first ABM Status for internal batteries.
-
-		PW9130 - 1 - one external string, so one additional status byte (#19 - 00 - no test run), next(20) - number of ABM statuses,
-		next (21) - ABM Status for internal batteries.
-		*/
-		value =
-			*(answer + BCMXCP_BATTDATA_BLOCK_NUMBER_OF_STRINGS +
-			  *(answer + BCMXCP_BATTDATA_BLOCK_NUMBER_OF_STRINGS) * 1 + 2);
-		upsdebugx(2, "ABM Status = %u ", value);
-		if (value < 5)
-			dstate_setinfo("battery.charger.status", "%s", ABMStatus[value-1]);
 	}
-
+	update_battery_data(answer, res);
 
 	res = command_read_sequence(PW_LIMIT_BLOCK_REQ, answer);
 	if (res <= 0) {
