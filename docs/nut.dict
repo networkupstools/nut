@@ -1,4 +1,4 @@
-personal_ws-1.1 en 3959 utf-8
+personal_ws-1.1 en 3967 utf-8
 AAC
 AAS
 ABI
@@ -344,6 +344,7 @@ Dynamix
 Dynex
 EAGAIN
 EB
+EBK
 EE
 EEPROM
 EFI
@@ -353,6 +354,7 @@ EL
 ELCD
 ELCDSL
 ELCDSXL
+ELETTRONICA
 EMI
 EMP
 EMPDT
@@ -389,6 +391,7 @@ Egys
 Ekkehard
 Electrys
 Eletronicos
+Elettronica
 Elio
 Elizarov
 Eltek
@@ -800,6 +803,7 @@ Masterpower
 Matthijs
 MaxLinear
 McKinnon
+MegaUSB
 Megaline
 MemClientStub
 Metheringham
@@ -2210,6 +2214,7 @@ dynamatrixPipeline
 ePDU
 ePDUs
 eaton
+ebkpro
 ec
 eco
 ecoflow
