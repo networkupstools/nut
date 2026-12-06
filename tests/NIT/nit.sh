@@ -2477,6 +2477,8 @@ nit_conf_escape() {
 }
 
 generatecfg_upsdusers_trivial() {
+    # NOTE: Unlike shell variable expansions, here-doc does not need escaping
+    #  the double-quotes inside backtick context (and it hurts if we try).
     cat > "$NUT_CONFPATH/upsd.users" << EOF
 [admin]
     password = $TESTPASS_ADMIN
@@ -2509,31 +2511,31 @@ generatecfg_upsdusers_trivial() {
     upsmon secondary
 
 [special-hash]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_HASH}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_HASH}"`"
     instcmds = load.off
 
 [special-space]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_SPACE}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_SPACE}"`"
     instcmds = load.off
 
 [special-backslash]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_BACKSLASH}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_BACKSLASH}"`"
     instcmds = load.off
 
 [special-quotes]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_QUOTES}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_QUOTES}"`"
     instcmds = load.off
 
 [special-combined]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_COMBINED}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_COMBINED}"`"
     instcmds = load.off
 
 [special-equals]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_EQUALS}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_EQUALS}"`"
     instcmds = load.off
 
 [special-empty]
-    password = "`nit_conf_escape \"${TESTPASS_SPECIAL_EMPTY}\"`"
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_EMPTY}"`"
     instcmds = load.off
 EOF
     [ $? = 0 ] || die "Failed to populate temporary FS structure for the NIT: upsd.users"
