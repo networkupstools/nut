@@ -80,7 +80,7 @@ static info_lkp_t apcc_pwr_info[] = {
 	info_lkp_default(3, "OB"),	/* onBattery */
 	info_lkp_default(4, "OL BOOST"),	/* onSmartBoost */
 	info_lkp_default(5, "OFF"),	/* timedSleeping */
-	info_lkp_default(6, "OFF"),	/* softwareBypass  */
+	info_lkp_default(6, "BYPASS"),	/* softwareBypass */
 	info_lkp_default(7, "OFF"),	/* off */
 	info_lkp_default(8, ""),	/* rebooting */
 	info_lkp_default(9, "BYPASS"),	/* switchedBypass */

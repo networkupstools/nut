@@ -989,7 +989,7 @@ https://github.com/networkupstools/nut/milestone/13
       reports were masked to 8 bits, and the values are sent as tenths but
       declare a Unit Exponent of 1. The fix widens those Logical Maximums to
       the field size and sets the Unit Exponents which mean tenths (6 for
-      volts, -1 for hertz and amperes). The `delta_ups-hid` subdriver now
+      Volts, -1 for Hertz and Amperes). The `delta_ups-hid` subdriver now
       leaves `05dd:a0a0` to `tripplite-hid` even when the `productid` option
       is set; it used to claim the device then, without these fixes.
       Verified on a Minuteman Entrust ETR1500LCD, which now reports 122.3 V
@@ -1063,10 +1063,10 @@ https://github.com/networkupstools/nut/milestone/13
       to the turn-on control. [PR #3890]
     * The `huawei` subdriver now reports output real power and power factor
       separately for each phase. It reports real power in watts and apparent
-      power in volt-amperes. Unavailable phase power readings are omitted.
+      power in Volt-Amperes. Unavailable phase power readings are omitted.
       [PR #3863]
     * The `raritan-px2` subdriver now reports outlet active power (watts)
-      as `outlet.N.realpower` and apparent power (volt-amperes) as
+      as `outlet.N.realpower` and apparent power (Volt-Amperes) as
       `outlet.N.power`. Earlier versions exchanged these readings. [PR #3883]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
@@ -1078,6 +1078,9 @@ https://github.com/networkupstools/nut/milestone/13
       `ups.delay.shutdown` in seconds. A 60-second delay was previously
       reported as 180 seconds, and setting 60 seconds requested only
       20 seconds from the UPS. [PR #3882]
+    * The `apcc` subdriver now reports `BYPASS` in `ups.status` when the
+      UPS enters software bypass. It previously reported `OFF` for both
+      software bypass and the separate output-off state. [PR #3892]
     * `apc` subdriver: exposed `ambient.temperature` from universal I/O
       sensors used with APC Network Management Card 3. [issue #3250, PR #3605]
     * The Socomec `netvision` subdriver now reports the present input voltage
