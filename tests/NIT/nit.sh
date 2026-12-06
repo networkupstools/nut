@@ -237,7 +237,8 @@ isBusy_NUT_PORT() {
 die() {
     # NOTE: the `] Error` combo seems redundant but helps troubleshoot
     #  via `make`-oriented build logs faster
-    echo "`TZ=UTC LANG=C date` [FATAL] Error: $@" >&2
+    DIE_EXITCODE="$?"
+    echo "`TZ=UTC LANG=C date` [FATAL:$DIE_EXITCODE] Error: $@" >&2
     exit 1
 }
 
@@ -245,7 +246,8 @@ croak() {
     # A version of die() for not-really-fatal cases (e.g. sub-shelled
     # certificate checks) which do not irritate Jenkins warnings plugin.
     # This does exit() so should not be called in main script context.
-    echo "`TZ=UTC LANG=C date` [GRAVE PROBLEM] $@" >&2
+    DIE_EXITCODE="$?"
+    echo "`TZ=UTC LANG=C date` [GRAVE PROBLEM:$DIE_EXITCODE] $@" >&2
     exit 1
 }
 
