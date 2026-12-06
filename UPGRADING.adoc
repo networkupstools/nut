@@ -178,7 +178,6 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
-<<<<<<< HEAD
 - The `snmp-ups` mappings `vertiv` (Liebert PSI5), `mge` and `cpqpower`
   no longer expose `ups.delay.start` or `ups.delay.shutdown`. The objects
   previously used for these settings control the UPS output. Remove
@@ -220,6 +219,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   send a type other than INTEGER now omit this variable. This also
   affects larger units if their agents send a valid code as Gauge32.
   Adjust any alerts that require a numeric rating. [PR #3896]
+
+- If you use `snmp-ups` with the `hpe_epdu` mapping on a PDU with multiple
+  phases, check monitoring rules that read `input.L1.load`. That variable
+  could previously contain a reading from L2 or L3. Use `input.L2.load` and
+  `input.L3.load` to monitor those phases. [PR #3900]
 
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain Watts or

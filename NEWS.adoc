@@ -1061,6 +1061,10 @@ https://github.com/networkupstools/nut/milestone/13
     * The `cyberpower` subdriver now sends `shutdown.stayoff` to the
       graceful turn-off control. It previously sent an unsupported value
       to the turn-on control. [PR #3890]
+    * The `hpe_epdu` subdriver now reports the input load for each phase
+      under its own name and reads L3 current alarms from the L3 threshold
+      status. Previously, an L2 current alarm could be reported twice and
+      an L3 current alarm could be missed. [PR #3900]
     * The `huawei` subdriver now reports output real power and power factor
       separately for each phase. It reports real power in Watts and apparent
       power in Volt-Amperes. Unavailable phase power readings are omitted.
