@@ -58,6 +58,13 @@ Changes from 2.8.5 to 2.8.6
   `*.pc` files, packaging recipes and tarball names are not changed.
   [PR #3754 follow-up]
 
+- With the `snmp-ups` `cyberpower` subdriver, `shutdown.stayoff` now
+  requests a shutdown that keeps the output off when utility power returns.
+  The default `snmp-ups` shutdown sequence can reach this command if
+  `shutdown.return` fails. Check the card's shutoff delay if you use
+  stay-off. The driver's `offdelay` setting controls the separate sleep
+  delay used by `shutdown.return`. [PR #3890]
+
 - If you compensated for the `apcc` subdriver's threefold delay scaling in
   `snmp-ups`, remove that workaround when upgrading. Use the desired
   number of seconds for `ondelay` and `offdelay` in `ups.conf`, and in
