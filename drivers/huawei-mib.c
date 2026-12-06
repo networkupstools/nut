@@ -20,8 +20,9 @@
  */
 
 #include "huawei-mib.h"
+#include "ietf-mib.h"
 
-#define HUAWEI_MIB_VERSION  "0.41"
+#define HUAWEI_MIB_VERSION  "0.42"
 
 #define HUAWEI_SYSOID       ".1.3.6.1.4.1.8072.3.2.10"
 #define HUAWEI_UPSMIB       ".1.3.6.1.4.1.2011"
@@ -165,6 +166,7 @@ static snmp_info_t huawei_mib[] = {
 
 	snmp_info_default("ups.status", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.2.101.1.1.1", NULL, SU_FLAG_OK, huawei_supplymethod_info),
 	snmp_info_default("ups.status", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.2.101.1.3.1", NULL, SU_STATUS_BATT | SU_FLAG_OK, huawei_battstate_info),
+	snmp_info_default("ups.status", ST_FLAG_STRING, SU_INFOSIZE, IETF_OID_BATTERY_STATUS, "", SU_STATUS_BATT, ietf_battery_info),
 
 	snmp_info_default("ups.test.result", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.2.1.33.1.7.3.0", "", 0, huawei_test_result_info),
 

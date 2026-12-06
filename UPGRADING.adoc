@@ -166,6 +166,10 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   usual reconciliation, including driver restarts; subsequent checks of
   unchanged configuration remain stable. [PR #3635]
 
+- With the `snmp-ups` mappings `huawei` and `cpqpower`, a UPS that supplies
+  the standard UPS-MIB battery status can now report `OB LB` and trigger
+  the normal `upsmon` low-battery shutdown policy. [PR #3889]
+
 - The `powervar_cx_usb`, `tripplite_usb` drivers used a built-in limit on
   reconnection attempts after which they exited ('60' and '10' respectively).
   This was revised to follow the new common setting `reconnect_max_tries`,
