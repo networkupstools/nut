@@ -28,7 +28,7 @@
 #include "liebert-hid.h"
 #include "usb-common.h"
 
-#define LIEBERT_HID_VERSION     "Phoenixtec/Liebert HID 0.43"
+#define LIEBERT_HID_VERSION     "Phoenixtec/Liebert HID 0.44"
 /* FIXME: experimental flag to be put in upsdrv_info */
 
 /* Phoenixtec Power Co., Ltd */
@@ -61,6 +61,24 @@ static usage_tables_t liebert_utab[] = {
 	liebert_usage_lkp,
 	hid_usage_lkp,
 	NULL,
+};
+
+/* --------------------------------------------------------------- */
+/*      Vendor-specific lookup tables                              */
+/* --------------------------------------------------------------- */
+
+/* Outlet.[n].PresentStatus.SwitchOn/Off: besides 0 (off) and 1 (on), a
+ * PowerWalker VFI 3000 RT LCD reports 2 while a shutdown is pending (the
+ * outlet still has power) and 3 while a startup is pending (the outlet has
+ * no power yet), as the Eaton Marlin PDU mapping does. On that unit, 2 was
+ * also the only sign that a UPS-wide shutdown was still pending after its
+ * delay read back as -1 [issue #3916] */
+static info_lkp_t liebert_outlet_status_info[] = {
+	{ 0, "off", NULL, NULL },
+	{ 1, "on", NULL, NULL },
+	{ 2, "pendingOff", NULL, NULL },
+	{ 3, "pendingOn", NULL, NULL },
+	{ 0, NULL, NULL, NULL }
 };
 
 /* --------------------------------------------------------------- */
@@ -136,12 +154,37 @@ static hid_info_t liebert_hid2nut[] = {
   { "ups.delay.start", ST_FLAG_RW | ST_FLAG_STRING, 10, "UPS.PowerSummary.DelayBeforeStartup", NULL, DEFAULT_ONDELAY, HU_FLAG_ABSENT, NULL},
   { "ups.delay.shutdown", ST_FLAG_RW | ST_FLAG_STRING, 10, "UPS.PowerSummary.DelayBeforeShutdown", NULL, DEFAULT_OFFDELAY, HU_FLAG_ABSENT, NULL},
 
+  /* Outlet page: switchable outlets (load segments) with their own delays.
+   * On a PowerWalker VFI 3000 RT LCD, Outlet.[1] (OutletID 0) is the C19
+   * outlet, which can not be switched, and Outlet.[2] and Outlet.[3]
+   * (OutletID 1 and 2) are the load segments labelled LS1 and LS2. On that
+   * unit the default shutdown (UPS.PowerSummary.DelayBefore*) did not switch
+   * the output off in tests, while these per-outlet delays count down and
+   * switch the segment [issue #3916].
+   * See outlet.N.shutdown.return and shutdown.return.outlets in
+   * usbhid-ups.c for the order in which they must be written. */
+  { "outlet.1.id", 0, 0, "UPS.OutletSystem.Outlet.[2].OutletID", NULL, "%.0f", HU_FLAG_STATIC, NULL },
+  { "outlet.1.switchable", 0, 0, "UPS.OutletSystem.Outlet.[2].PresentStatus.Switchable", NULL, "%s", HU_FLAG_STATIC, yes_no_info },
+  { "outlet.1.status", 0, 0, "UPS.OutletSystem.Outlet.[2].PresentStatus.SwitchOn/Off", NULL, "%s", 0, liebert_outlet_status_info },
+  { "outlet.1.timer.shutdown", 0, 0, "UPS.OutletSystem.Outlet.[2].DelayBeforeShutdown", NULL, "%.0f", 0, NULL },
+  { "outlet.1.timer.start", 0, 0, "UPS.OutletSystem.Outlet.[2].DelayBeforeStartup", NULL, "%.0f", 0, NULL },
+  { "outlet.2.id", 0, 0, "UPS.OutletSystem.Outlet.[3].OutletID", NULL, "%.0f", HU_FLAG_STATIC, NULL },
+  { "outlet.2.switchable", 0, 0, "UPS.OutletSystem.Outlet.[3].PresentStatus.Switchable", NULL, "%s", HU_FLAG_STATIC, yes_no_info },
+  { "outlet.2.status", 0, 0, "UPS.OutletSystem.Outlet.[3].PresentStatus.SwitchOn/Off", NULL, "%s", 0, liebert_outlet_status_info },
+  { "outlet.2.timer.shutdown", 0, 0, "UPS.OutletSystem.Outlet.[3].DelayBeforeShutdown", NULL, "%.0f", 0, NULL },
+  { "outlet.2.timer.start", 0, 0, "UPS.OutletSystem.Outlet.[3].DelayBeforeStartup", NULL, "%.0f", 0, NULL },
+
   /* Instant commands */
   { "test.battery.start", 0, 0, "UPS.BatterySystem.Battery.Test", NULL, "1", HU_TYPE_CMD, NULL },
   { "load.off.delay", 0, 0, "UPS.PowerSummary.DelayBeforeShutdown", NULL, DEFAULT_OFFDELAY, HU_TYPE_CMD, NULL },
   { "load.on.delay", 0, 0, "UPS.PowerSummary.DelayBeforeStartup", NULL, DEFAULT_ONDELAY, HU_TYPE_CMD, NULL },
   { "shutdown.stop", 0, 0, "UPS.PowerSummary.DelayBeforeShutdown", NULL, "-1", HU_TYPE_CMD, NULL },
   { "beeper.toggle", 0, 0, "UPS.PowerSummary.AudibleAlarmControl", NULL, "1", HU_TYPE_CMD, NULL },
+  /* A delay of -1 cancels a pending one */
+  { "outlet.1.load.off.delay", 0, 0, "UPS.OutletSystem.Outlet.[2].DelayBeforeShutdown", NULL, DEFAULT_OFFDELAY, HU_TYPE_CMD, NULL },
+  { "outlet.1.load.on.delay", 0, 0, "UPS.OutletSystem.Outlet.[2].DelayBeforeStartup", NULL, DEFAULT_ONDELAY, HU_TYPE_CMD, NULL },
+  { "outlet.2.load.off.delay", 0, 0, "UPS.OutletSystem.Outlet.[3].DelayBeforeShutdown", NULL, DEFAULT_OFFDELAY, HU_TYPE_CMD, NULL },
+  { "outlet.2.load.on.delay", 0, 0, "UPS.OutletSystem.Outlet.[3].DelayBeforeStartup", NULL, DEFAULT_ONDELAY, HU_TYPE_CMD, NULL },
 
   /* end of structure. */
   { NULL, 0, 0, NULL, NULL, NULL, 0, NULL }
