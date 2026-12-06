@@ -137,21 +137,21 @@ shouldDebug() {
 
 log_debug() {
     if shouldDebug ; then
-        echo "`TZ=UTC LANG=C date` [DEBUG] $@" >&2
+        echo "`TZ=UTC LANG=C date` [DEBUG] $*" >&2
     fi
     return 0
 }
 
 log_info() {
-    echo "`TZ=UTC LANG=C date` [INFO] $@" >&2
+    echo "`TZ=UTC LANG=C date` [INFO] $*" >&2
 }
 
 log_warn() {
-    echo "`TZ=UTC LANG=C date` [WARNING] $@" >&2
+    echo "`TZ=UTC LANG=C date` [WARNING] $*" >&2
 }
 
 log_error() {
-    echo "`TZ=UTC LANG=C date` [ERROR] $@" >&2
+    echo "`TZ=UTC LANG=C date` [ERROR] $*" >&2
 }
 
 report_NUT_PORT() {
@@ -238,7 +238,7 @@ die() {
     # NOTE: the `] Error` combo seems redundant but helps troubleshoot
     #  via `make`-oriented build logs faster
     DIE_EXITCODE="$?"
-    echo "`TZ=UTC LANG=C date` [FATAL:$DIE_EXITCODE] Error: $@" >&2
+    echo "`TZ=UTC LANG=C date` [FATAL:$DIE_EXITCODE] Error: $*" >&2
     exit 1
 }
 
@@ -247,7 +247,7 @@ croak() {
     # certificate checks) which do not irritate Jenkins warnings plugin.
     # This does exit() so should not be called in main script context.
     DIE_EXITCODE="$?"
-    echo "`TZ=UTC LANG=C date` [GRAVE PROBLEM:$DIE_EXITCODE] $@" >&2
+    echo "`TZ=UTC LANG=C date` [GRAVE PROBLEM:$DIE_EXITCODE] $*" >&2
     exit 1
 }
 
@@ -268,7 +268,7 @@ execcmd() {
     # Do not "fix" this method to round parentheses, because the way
     # this is works just right for remembering CHILDPID="$!" and later
     # killing off the daemons.
-    log_debug "execcmd: asked for: $@"
+    log_debug "execcmd: asked for: $*"
     CMDPROG=""
     case "$1" in
         upsc|*/upsc|upsc"${EXEEXT-}"|*/upsc"${EXEEXT-}")
@@ -316,7 +316,7 @@ execcmd() {
         fi
     fi
 
-    log_debug "execcmd: running:   ${EXECWRAP} ${CMDPROG} $@"
+    log_debug "execcmd: running:   ${EXECWRAP} ${CMDPROG} $*"
     exec $EXECWRAP "${CMDPROG}" "$@"
 }
 
