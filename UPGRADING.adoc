@@ -228,6 +228,15 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   or `output.L2.powerfactor` for phase C. Use `output.L3.realpower` and
   `output.L3.powerfactor` for that phase. [PR #3863]
 
+- With the `huawei` SNMP mapping, dashboards can now use `input.phases`
+  and `output.phases` on systems with different numbers of input and output
+  phases. Restart the driver after changing phase configuration on the UPS.
+  The driver still assumes three phases for a direction when neither
+  Huawei nor the standard UPS MIB provides its phase count. Monitoring
+  should allow for missing battery runtime, phase B and C output voltage,
+  current and load, and bypass voltage when the agent reports these
+  readings as unavailable. A measured zero is still reported. [PR #3898]
+
 - With the `snmp-ups` mappings `huawei` and `cpqpower`, a UPS that supplies
   the standard UPS-MIB battery status can now report `OB LB` and trigger
   the normal `upsmon` low-battery shutdown policy. [PR #3889]

@@ -967,7 +967,7 @@ https://github.com/networkupstools/nut/milestone/13
       usages were mapped to `ups.power`, which `docs/nut-names.txt` defines as
       apparent power (VA) rather than real power (W); and on the tested
       SMART1500LCD the firmware declares its `ActivePower` item with the HID PDC
-      unit for watts/VA (`0x0000D121`) while leaving the Unit Exponent at 0, so
+      unit for Watts/VA (`0x0000D121`) while leaving the Unit Exponent at 0, so
       `get_unit_expo()` applied a factor of 1e-7 and a genuine 520 W reading
       arrived as 5.2e-05, which the `%.1f` format then rendered as `0.0`.
       Both `ActivePower` usages now map to `ups.realpower`, matching the
@@ -1062,20 +1062,23 @@ https://github.com/networkupstools/nut/milestone/13
       graceful turn-off control. It previously sent an unsupported value
       to the turn-on control. [PR #3890]
     * The `huawei` subdriver now reports output real power and power factor
-      separately for each phase. It reports real power in watts and apparent
+      separately for each phase. It reports real power in Watts and apparent
       power in Volt-Amperes. Unavailable phase power readings are omitted.
       [PR #3863]
-    * The `raritan-px2` subdriver now reports outlet active power (watts)
+    * The `raritan-px2` subdriver now reports outlet active power (Watts)
       as `outlet.N.realpower` and apparent power (Volt-Amperes) as
       `outlet.N.power`. Earlier versions exchanged these readings. [PR #3883]
     * The `eaton_pw_nm2` and `eaton_pxg_ups` subdrivers now report whole-UPS
-      apparent power in VA and real power in watts from the XUPS output totals.
+      apparent power in VA and real power in Watts from the XUPS output totals.
       This corrects the first-phase reading reported in [issue #2372]. [PR #3895]
     * Corrected the Huawei 240, 250, 280, and 300 kVA output ratings.
       The `huawei` subdriver previously reported ten times the rated apparent
       power in `output.power.nominal`. A 10 kVA UPS2000 returned Gauge32
       for the capacity. The driver now omits any rating sent with a type
       other than INTEGER, including valid codes sent as Gauge32. [PR #3896]
+    * The `huawei` subdriver now reads input and output phase counts
+      independently. It omits unavailable battery runtime, phase B and C
+      output voltage, current and load, and bypass voltage. [PR #3898]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings
