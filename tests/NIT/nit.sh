@@ -947,6 +947,30 @@ TESTCERT_PATH_CLIENT="${TESTCERT_PATH_BASE}${TESTCERT_PATH_SEP}upsmon"
 TESTCERT_VALIDITY_DAYS=7305
 TESTCERT_VALIDITY_MONTHS=240
 
+certutil_nostdin() {
+    # Occasionally certutil segfaults (at least on OpenBSD 6.5), but not often,
+    # causing an exit code of 139 (128 + 11, where 11 = SIGSEGV). We wrap it in
+    # a retry-once method here, which makes sense only for calls where we did
+    # not pass any `stdin` to `certutil` program (e.g. "interactive" answers).
+    CERTUTIL_RES=0
+    certutil "$@" || CERTUTIL_RES=$?
+    case "$CERTUTIL_RES" in
+        0) return 0 ;;
+        139) log_warn "certutil segfaulted, we will wait and retry once"
+            sleep 1
+            CERTUTIL_RES=0
+            certutil "$@" || CERTUTIL_RES=$?
+            ;;
+    esac
+
+    case "$CERTUTIL_RES" in
+        0) ;;
+        *) log_error "certutil returned with error: $CERTUTIL_RES" ;;
+    esac
+
+    return $CERTUTIL_RES
+}
+
 discover_somehash_filter() {
     # First, constrain hash string lengths for shorter logs and path lookups.
     # KEEP IN SYNC WITH ci_build.sh SCRIPT!
@@ -1032,7 +1056,7 @@ check_NIT_certs_NSS() {
     #   SEC_ERROR_LEGACY_DATABASE: The certificate/key database is in an old, unsupported format
 
     # TBD: Consider `-P "$3"` prefix eventually
-    OUT="`certutil -d \"$2\" -L 2>&1 && certutil -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
+    OUT="`certutil_nostdin -d \"$2\" -L 2>&1 && certutil_nostdin -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
     if [ "$?" != 0 ] ; then
         RECREATE_NSSDB=false
         if echo "$OUT" | ${EGREP} 'SEC_ERROR_LEGACY_DATABASE' >/dev/null \
@@ -1106,14 +1130,14 @@ check_NIT_certs_NSS() {
                 die "Can not recreate NSS DB from PEM files: code transplant needed, but is incomplete."
             fi
 
-            certutil -N -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
+            certutil_nostdin -N -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
             || die_or_croak "Could not init NSS $1 database in $2"
             echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> "${2}${TESTCERT_PATH_SEP}.creator"
 
             case "$1" in
                 Server|Client)
                     # Import the CA certificate, so users of this DB trust it:
-                    certutil -A -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
+                    certutil_nostdin -A -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
                         -n "${TESTCERT_ROOTCA_NAME}" \
                         -t "TC,," \
                         -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1133,12 +1157,12 @@ check_NIT_certs_NSS() {
 
             case "$1" in
                 CA) # Trust it as a CA in NSS DB in the CA directory
-                    certutil -M -d "${2}" -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
+                    certutil_nostdin -M -d "${2}" -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
                     || die_or_croak "Could not set trust on imported NSS CA"
                     ;;
             esac
 
-            certutil -d "$2" -L || \
+            certutil_nostdin -d "$2" -L || \
             die_or_croak "Could not parse NSS ${1} DB files in $2 after attempted re-import"
         else
             log_info "$OUT"
@@ -1147,7 +1171,7 @@ check_NIT_certs_NSS() {
     fi
 
     # List private keys (make sure passphrases are usable vs. DB format after all the hassle above):
-    OUT="`certutil -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
+    OUT="`certutil_nostdin -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
     if [ "$?" = 0 ] ; then
         log_info "Known passphrase is usable for NSS ${1} DB files in $2"
     else
@@ -1454,7 +1478,7 @@ case "${WITH_SSL_CLIENT}${WITH_SSL_SERVER}" in
                         } || date > .random
 
                         # Create the certificate database:
-                        certutil -N -d . -f .pwfile \
+                        certutil_nostdin -N -d . -f .pwfile \
                         || die_or_croak "Could not init NSS CA database in `pwd`"
                         echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
@@ -1506,7 +1530,7 @@ case "${WITH_SSL_CLIENT}${WITH_SSL_SERVER}" in
                         fi || die_or_croak "Could not generate NSS CA certificate ($?)"
 
                         # Extract the CA certificate to be able to use or import it later:
-                        certutil -L -d . -f .pwfile -n "${TESTCERT_ROOTCA_NAME}" -a -o rootca.pem \
+                        certutil_nostdin -L -d . -f .pwfile -n "${TESTCERT_ROOTCA_NAME}" -a -o rootca.pem \
                         || die_or_croak "Could not extract the NSS CA certificate to PEM"
 
                         if command -v pk12util >/dev/null 2>&1 \
@@ -1597,7 +1621,7 @@ EOF
                         ; then
                             log_info "SSL: Populating NSS CA database from existing PEM files..."
                             # Create the certificate database:
-                            certutil -N -d . -f .pwfile \
+                            certutil_nostdin -N -d . -f .pwfile \
                             || die_or_croak "Could not init NSS CA database from PEM in `pwd`"
                             echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
@@ -1625,7 +1649,7 @@ EOF
                             || die_or_croak "Could not import CA PKCS#12 to NSS"
 
                             # Trust it
-                            certutil -M -d . -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f .pwfile \
+                            certutil_nostdin -M -d . -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f .pwfile \
                             || die_or_croak "Could not set trust on imported NSS CA"
 
                             check_NIT_certs_NSS "CA" "${TESTCERT_PATH_ROOTCA}"
@@ -1685,12 +1709,12 @@ EOF
                 case "${WITH_SSL_SERVER}" in
                     NSS)
                         # Create the certificate database:
-                        certutil -N -d . -f .pwfile \
+                        certutil_nostdin -N -d . -f .pwfile \
                         || die_or_croak "Could not init NSS Server database in `pwd`"
                         echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                         # Import the CA certificate, so users of this DB trust it:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_ROOTCA_NAME}" \
                             -t "CT,C,C" \
                             -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1698,7 +1722,7 @@ EOF
 
                         # Create a server certificate request:
                         # NOTE: IRL Each run should have a separate random seed; for tests we cut a few corners!
-                        certutil -R -d . -f .pwfile \
+                        certutil_nostdin -R -d . -f .pwfile \
                             -s "CN=${TESTCERT_SERVER_NAME},OU=Test,O=NIT,ST=StateOfChaos,C=US" \
                             -a -o server.req \
                             -z "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}".random \
@@ -1759,7 +1783,7 @@ EOF
                         fi || die_or_croak "Could not sign a NSS Server certificate request with the NSS CA database ($?)"
 
                         # Import the signed certificate into server database:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_SERVER_NAME}" \
                             -a -i server.crt -t "u,u,u" \
                         || die_or_croak "Could not import the signed NSS Server certificate into server database"
@@ -1883,12 +1907,12 @@ EOF
                             if command -v certutil >/dev/null 2>&1 ; then
                                 log_info "SSL: Populating NSS Server database from existing PEM files..."
                                 # Create the certificate database:
-                                certutil -N -d . -f .pwfile \
+                                certutil_nostdin -N -d . -f .pwfile \
                                 || die_or_croak "Could not init NSS Server database from PEM in `pwd`"
                                 echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                                 # Import the CA certificate, so users of this DB trust it:
-                                certutil -A -d . -f .pwfile \
+                                certutil_nostdin -A -d . -f .pwfile \
                                     -n "${TESTCERT_ROOTCA_NAME}" \
                                     -t "CT,C,C" \
                                     -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1945,12 +1969,12 @@ EOF
                 case "${WITH_SSL_CLIENT}" in
                     NSS)
                         # Create the certificate database of client key+cert store:
-                        certutil -N -d . -f .pwfile \
+                        certutil_nostdin -N -d . -f .pwfile \
                         || die_or_croak "Could not init NSS Client database in `pwd`"
                         echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                         # Import the CA certificate, so users of this DB trust it:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_ROOTCA_NAME}" \
                             -t "TC,," \
                             -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1963,7 +1987,7 @@ EOF
                         #  certutil: could not decode certificate: SEC_ERROR_REUSED_ISSUER_AND_SERIAL:
                         #    You are attempting to import a cert with the same issuer/serial
                         #    as an existing cert, but that is not the same cert.
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_SERVER_NAME}" \
                             -a -i "${TESTCERT_PATH_SERVER}${TESTCERT_PATH_SEP}server.crt" \
                             -t ",," \
@@ -1971,7 +1995,7 @@ EOF
 
                         # Create a client certificate request:
                         # NOTE: IRL Each run should have a separate random seed; for tests we cut a few corners!
-                        certutil -R -d . -f .pwfile \
+                        certutil_nostdin -R -d . -f .pwfile \
                             -s "CN=${TESTCERT_CLIENT_NAME},OU=Test,O=NIT,ST=StateOfChaos,C=US" \
                             -a -o client.req \
                             -z "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}".random \
@@ -2027,7 +2051,7 @@ EOF
                         fi || die_or_croak "Could not sign a NSS Client certificate request with the NSS CA database ($?)"
 
                         # Import the signed certificate into client database:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_CLIENT_NAME}" \
                             -a -i client.crt -t ",," \
                         || die_or_croak "Could not import the signed NSS Client certificate into client database"
@@ -2189,19 +2213,19 @@ EOF
                             if command -v certutil >/dev/null 2>&1 ; then
                                 log_info "SSL: Populating NSS Client database from existing PEM files..."
                                 # Create the certificate database:
-                                certutil -N -d . -f .pwfile \
+                                certutil_nostdin -N -d . -f .pwfile \
                                 || die_or_croak "Could not init NSS Client database from PEM in `pwd`"
                                 echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                                 # Import the CA certificate, so users of this DB trust it:
-                                certutil -A -d . -f .pwfile \
+                                certutil_nostdin -A -d . -f .pwfile \
                                     -n "${TESTCERT_ROOTCA_NAME}" \
                                     -t "TC,," \
                                     -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
                                 || die_or_croak "Could not import the CA certificate to NSS Client database"
 
                                 # Import server cert into client database so we can trust it (CERTHOST directive):
-                                certutil -A -d . -f .pwfile \
+                                certutil_nostdin -A -d . -f .pwfile \
                                     -n "${TESTCERT_SERVER_NAME}" \
                                     -a -i "${TESTCERT_PATH_SERVER}${TESTCERT_PATH_SEP}server.crt" \
                                     -t ",," \
@@ -5018,10 +5042,10 @@ EOF
                 "$CERT_SOURCE/$CERT_ROLE.key" > "$CERT_DEST/$CERT_PEM" || exit
             ;;
         NSS)
-            certutil -D -d "$CERT_DEST" -f "$CERT_DEST/.pwfile" -n "$CERT_NAME" || exit
-            certutil -A -d "$CERT_DEST" -f "$CERT_DEST/.pwfile" \
+            certutil_nostdin -D -d "$CERT_DEST" -f "$CERT_DEST/.pwfile" -n "$CERT_NAME" || exit
+            certutil_nostdin -A -d "$CERT_DEST" -f "$CERT_DEST/.pwfile" \
                 -n "$CERT_NAME" -t ',,' -a -i "$CERT_DEST/$CERT_ROLE.crt" || exit
-            certutil -L -d "$CERT_DEST" -n "$CERT_NAME" -a \
+            certutil_nostdin -L -d "$CERT_DEST" -n "$CERT_NAME" -a \
                 | openssl x509 -noout -dates -serial -subject || exit
             ;;
     esac
@@ -5083,8 +5107,8 @@ testgroup_sandbox_certificate_validity() {
         # A trust-only NSS database prevents automatic client-cert selection.
         if [ x"$WITH_SSL_CLIENT" = xNSS ] ; then
             mkdir -p "${VALIDITY_CLIENT}-no-cert" || die "Could not prepare trust-only database"
-            certutil -N -d "${VALIDITY_CLIENT}-no-cert" -f "$VALIDITY_CLIENT/.pwfile" \
-                && certutil -A -d "${VALIDITY_CLIENT}-no-cert" -f "$VALIDITY_CLIENT/.pwfile" \
+            certutil_nostdin -N -d "${VALIDITY_CLIENT}-no-cert" -f "$VALIDITY_CLIENT/.pwfile" \
+                && certutil_nostdin -A -d "${VALIDITY_CLIENT}-no-cert" -f "$VALIDITY_CLIENT/.pwfile" \
                     -n "$TESTCERT_ROOTCA_NAME" -t 'CT,C,C' -a \
                     -i "$TESTCERT_PATH_ROOTCA/rootca.pem" \
                 || die "Could not initialise trust-only database"
