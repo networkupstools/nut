@@ -1071,6 +1071,11 @@ https://github.com/networkupstools/nut/milestone/13
     * The `eaton_pw_nm2` and `eaton_pxg_ups` subdrivers now report whole-UPS
       apparent power in VA and real power in watts from the XUPS output totals.
       This corrects the first-phase reading reported in [issue #2372]. [PR #3895]
+    * Corrected the Huawei 240, 250, 280, and 300 kVA output ratings.
+      The `huawei` subdriver previously reported ten times the rated apparent
+      power in `output.power.nominal`. A 10 kVA UPS2000 returned Gauge32
+      for the capacity. The driver now omits any rating sent with a type
+      other than INTEGER, including valid codes sent as Gauge32. [PR #3896]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings

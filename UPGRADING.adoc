@@ -178,6 +178,7 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+<<<<<<< HEAD
 - The `snmp-ups` mappings `vertiv` (Liebert PSI5), `mge` and `cpqpower`
   no longer expose `ups.delay.start` or `ups.delay.shutdown`. The objects
   previously used for these settings control the UPS output. Remove
@@ -210,6 +211,15 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   If an older card only supplies watts per phase, use `output.realpower`
   for a single-phase output or `output.L1.realpower` through
   `output.L3.realpower` for a three-phase output. [PR #3895]
+
+- If a dashboard or alert divides Huawei `output.power.nominal` by ten for
+  a 240, 250, 280, or 300 kVA UPS with `snmp-ups`, remove that adjustment.
+  The driver now reports the correct rating in Volt-Amperes for the documented
+  INTEGER codes. A 10 kVA UPS2000 sends Gauge32 10 for this object
+  and previously appeared to have a much larger capacity. Devices that
+  send a type other than INTEGER now omit this variable. This also
+  affects larger units if their agents send a valid code as Gauge32.
+  Adjust any alerts that require a numeric rating. [PR #3896]
 
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
   of 1000 applied to per-phase output power readings to obtain Watts or
