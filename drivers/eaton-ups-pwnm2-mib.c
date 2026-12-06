@@ -125,8 +125,7 @@ static info_lkp_t pw_pwr_info[] = {
 	info_lkp_default(10, "OL"),	/* high efficiency */
 
 	info_lkp_default(11, "BYPASS"),	/* maintenanceBypass */
-	info_lkp_default(11, "OL"),	/* essMode */
-		/* FIXME: is "11" correct here or in the line above? */
+	info_lkp_default(12, "OL"),	/* essMode */
 
 	info_lkp_sentinel
 };
