@@ -140,12 +140,6 @@ static info_lkp_t mge_ambient_drycontacts_info[] = {
 	info_lkp_sentinel
 };
 
-/* Parameters default values */
-#define DEFAULT_ONDELAY		"30"	/* Delay between return of utility power */
-										/* and powering up of load, in seconds */
-										/* CAUTION: ondelay > offdelay */
-#define DEFAULT_OFFDELAY	"20"	/* Delay before power off, in seconds */
-
 #define MGE_NOTHING_VALUE	"1"
 #define MGE_START_VALUE		"2"
 #define MGE_STOP_VALUE		"3"
@@ -172,8 +166,7 @@ static snmp_info_t mge_mib[] = {
 	snmp_info_default("ups.L2.load", 0, 1, ".1.3.6.1.4.1.705.1.7.2.1.4.2", "", SU_OUTPUT_3, NULL),
 	snmp_info_default("ups.L3.load", 0, 1, ".1.3.6.1.4.1.705.1.7.2.1.4.3", "", SU_OUTPUT_3, NULL),
 	snmp_info_default("ups.test.result", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.2.1.33.1.7.3.0", "", 0, mge_test_result_info),
-	snmp_info_default("ups.delay.shutdown", ST_FLAG_STRING | ST_FLAG_RW, 6, "1.3.6.1.2.1.33.1.8.2.0", DEFAULT_OFFDELAY, SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
-	snmp_info_default("ups.delay.start", ST_FLAG_STRING | ST_FLAG_RW, 6, "1.3.6.1.2.1.33.1.8.3.0", DEFAULT_ONDELAY, SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
+	/* Writing these timer OIDs schedules or cancels an output action. */
 	snmp_info_default("ups.timer.shutdown", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", "", SU_FLAG_OK, NULL),
 	snmp_info_default("ups.timer.start", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", "", SU_FLAG_OK, NULL),
 	snmp_info_default("ups.timer.reboot", 0, 1, "1.3.6.1.2.1.33.1.8.4.0", "", SU_FLAG_OK, NULL),
@@ -292,9 +285,9 @@ static snmp_info_t mge_mib[] = {
 	snmp_info_default("beeper.disable", 0, 1, "1.3.6.1.2.1.33.1.9.8.0", "1", SU_TYPE_CMD, NULL),
 	snmp_info_default("beeper.enable", 0, 1, "1.3.6.1.2.1.33.1.9.8.0", "2", SU_TYPE_CMD, NULL),
 	snmp_info_default("beeper.mute", 0, 1, "1.3.6.1.2.1.33.1.9.8.0", "3", SU_TYPE_CMD, NULL),
-/*
-	snmp_info_default("load.off", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", DEFAULT_OFFDELAY, SU_TYPE_CMD, NULL),
-	snmp_info_default("load.on", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", DEFAULT_ONDELAY, SU_TYPE_CMD, NULL),
+/* Example command defaults in seconds, with ondelay > offdelay:
+	snmp_info_default("load.off", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", "20", SU_TYPE_CMD, NULL),
+	snmp_info_default("load.on", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", "30", SU_TYPE_CMD, NULL),
 */
 	snmp_info_default("load.off.delay", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", NULL, SU_TYPE_CMD, NULL),
 	snmp_info_default("load.on.delay", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", NULL, SU_TYPE_CMD, NULL),
