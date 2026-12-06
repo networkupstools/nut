@@ -199,6 +199,10 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   or `output.L2.powerfactor` for phase C. Use `output.L3.realpower` and
   `output.L3.powerfactor` for that phase. [PR #3863]
 
+- If a dashboard or alert swaps the two outlet power readings from the
+  `raritan-px2` mapping, remove that workaround. Use `outlet.N.realpower`
+  for watts and `outlet.N.power` for volt-amperes. [PR #3883]
+
 - Deployments using `usbhid-ups` with a Minuteman UPS which reports USB ID
   `05dd:a0a0` and has `productid` set in `ups.conf` used to get the
   `delta_ups-hid` subdriver. The `tripplite-hid` subdriver, which corrects
