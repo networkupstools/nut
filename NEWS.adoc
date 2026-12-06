@@ -1140,6 +1140,9 @@ https://github.com/networkupstools/nut/milestone/13
       network card firmware 1.7.5 and 2.1.2 answer, and `input.transfer.low`
       and `input.transfer.high` are read from the UPS-MIB transfer points
       that Gigabit Network Card 3 publishes. [PR #3873]
+    * The APC ATS now reports bank apparent power in `outlet.group.N.power`
+      (VA). The `apc_ats` mapping skips unsupported input voltage, input and
+      output frequency, and bank voltage readings. [PR #3902]
 
  - `upsdrvctl` tool updates:
     * Previously when looping to start a driver (and initially failing), we
