@@ -216,6 +216,10 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   cases, so the set of published variables changes somewhat (for example
   `input.source` is no longer reported). [issue #1852, PR #3764]
 
+- With the `snmp-ups` mapping `delta_ups`, a UPS on battery that reports low
+  or depleted capacity can now trigger the normal `upsmon` low-battery
+  shutdown policy. [PR #3888]
+
 - The `huawei-ups2000` driver fixed two serious problems that affected all
   previous NUT versions. All `huawei-ups2000` users are strongly recommended
   to upgrade to NUT 2.8.6, all previous versions are considered too unreliable

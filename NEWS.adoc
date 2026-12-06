@@ -1098,6 +1098,8 @@ https://github.com/networkupstools/nut/milestone/13
       for the single input line instead of the instance that the MIB defines.
       An Eaton 9SX 5000i whose agent reports "Network Management Card V6.00"
       does so, and reported no input voltage or frequency. [PR #3874]
+    * The `delta_ups` subdriver now reports low battery (`LB`) when the UPS
+      reports low or depleted capacity in its battery status. [PR #3888]
     * Mapped `standby(8)` from XPPC output status to `OL` rather than `OFF`,
       because line-interactive devices use it for inverter standby while their
       UPS output remains online on utility power. [issue #3512, PR #3600]
