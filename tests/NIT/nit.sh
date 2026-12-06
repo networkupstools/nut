@@ -4976,15 +4976,18 @@ sandbox_start_upsmon_master() {
 ####################################
 
 # Re-sign an existing NIT request: share its key, name, CA and request
-# extensions across all date variants,
-# and vary only the validity interval. Do not put these short-lived variants
-# into the persistent certificate cache.
+# extensions across all date variants, and vary only the validity interval.
+# Do not put these short-lived variants into the persistent certificate
+# cache, so they do not confuse (much-)later runs of the test script.
+# Requires both `openssl` and `certutil` tools.
 prepare_NIT_cert_validity() (
+    # This method runs as a sub-shell, so we `exit` on any errors
     CERT_ROLE="$1"
     CERT_SOURCE="$2"
     CERT_BACKEND="$3"
     CERT_NAME="$4"
     CERT_VARIANT="$5"
+
     CERT_DEST="${CERT_SOURCE}-${CERT_VARIANT}"
     CERT_YEAR="`date -u +%Y`" || exit
     case "$CERT_VARIANT" in
@@ -4995,6 +4998,7 @@ prepare_NIT_cert_validity() (
             CERT_END="`expr \"$CERT_YEAR\" + 3`0101000000Z" ;;
         *) exit 1 ;;
     esac
+
     mkdir -p "$CERT_DEST" || exit
     cp -pr "$CERT_SOURCE"/. "$CERT_DEST"/ || exit
     : > "$CERT_DEST/index"
@@ -5079,10 +5083,12 @@ testgroup_sandbox_certificate_validity() {
     VALIDITY_CLIENT="$TESTCERT_PATH_CLIENT"
     for VALIDITY_VARIANT in valid expired future ; do
         prepare_NIT_cert_validity server "$VALIDITY_SERVER" "$WITH_SSL_SERVER" \
-            "$TESTCERT_SERVER_NAME" "$VALIDITY_VARIANT" || die "Could not prepare server validity fixture"
+            "$TESTCERT_SERVER_NAME" "$VALIDITY_VARIANT" \
+            || die "Could not prepare server validity fixture"
         if [ x"$WITH_SSL_SERVER_CLIVAL" = xtrue ] ; then
             prepare_NIT_cert_validity client "$VALIDITY_CLIENT" "$WITH_SSL_CLIENT" \
-                "$TESTCERT_CLIENT_NAME" "$VALIDITY_VARIANT" || die "Could not prepare client validity fixture"
+                "$TESTCERT_CLIENT_NAME" "$VALIDITY_VARIANT" \
+                || die "Could not prepare client validity fixture"
         fi
     done
 
@@ -5117,6 +5123,7 @@ testgroup_sandbox_certificate_validity() {
             -e "s|^CERTPATH = .*|CERTPATH = \"${VALIDITY_CLIENT}-no-cert\"|" \
             "$NUT_AUTHCONF_FILE" > "$NUT_CONFPATH/no-client-cert.conf" \
             || die "Could not prepare missing-client-certificate control"
+
         # OpenSSL still needs its CA directory, rather than the NSS-only DB.
         if [ x"$WITH_SSL_CLIENT" = xOpenSSL ] ; then
             sed "s|^CERTPATH = .*|CERTPATH = \"$TESTCERT_PATH_ROOTCA\"|" \
@@ -5124,10 +5131,12 @@ testgroup_sandbox_certificate_validity() {
                 && mv "$NUT_CONFPATH/no-client-cert.conf.tmp" "$NUT_CONFPATH/no-client-cert.conf" \
                 || die "Could not set missing-client-certificate trust path"
         fi
+
         runcmd upsc -DDDDD -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT"
         if [ "$CMDRES" != 0 ] && ${EGREP} \
             "(peer did not return a certificate|SSL_ERROR_NO_CERTIFICATE)" \
-            "$NUT_STATEPATH/validity-server.log" >/dev/null ; then
+            "$NUT_STATEPATH/validity-server.log" >/dev/null \
+        ; then
             log_info "PASSED certificate-validity missing-client-certificate"
             PASSED="`expr $PASSED + 1`"
         else
