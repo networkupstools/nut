@@ -116,7 +116,7 @@ TODO List:
 #include "bcmxcp.h"
 
 #define DRIVER_NAME	"BCMXCP UPS driver"
-#define DRIVER_VERSION	"0.39"
+#define DRIVER_VERSION	"0.40"
 
 #define MAX_NUT_NAME_LENGTH 128
 #define NUT_OUTLET_POSITION   7
@@ -141,6 +141,9 @@ upsdrv_info_t upsdrv_info = {
 static uint16_t get_word(const unsigned char*);
 static uint32_t get_long(const unsigned char*);
 static float get_float(const unsigned char *data);
+static bool_t get_response_byte(const unsigned char *response, const ssize_t response_len, const size_t offset, uint16_t *value);
+static bool_t get_response_word(const unsigned char *response, const ssize_t response_len, const size_t offset, uint16_t *value);
+static void publish_runtime_low(uint16_t minutes);
 static void init_command_map(void);
 static void init_meter_map(void);
 static void init_alarm_map(void);
@@ -152,6 +155,8 @@ static void init_topology(void);
 static void init_ups_meter_map(const unsigned char *map, unsigned char len);
 static void init_ups_alarm_map(const unsigned char *map, unsigned char len);
 static bool_t set_alarm_support_in_alarm_map(const unsigned char *map, const unsigned int mapIndex, const unsigned int bitmask, const unsigned int alarmMapIndex, const unsigned int alarmBlockIndex);
+static bool_t alarm_is_active(const BCMXCP_ALARM_MAP_ENTRY_t *alarm, const unsigned char *answer, ssize_t answer_len);
+static bool_t update_alarms(const unsigned char *answer, ssize_t answer_len);
 static void decode_meter_map_entry(const unsigned char *entry, const unsigned char format, char* value);
 static unsigned char init_outlet(unsigned char len);
 static void init_system_test_capabilities(void);
@@ -186,6 +191,7 @@ static const char *OutletStatus[9] = {
 static unsigned char AUTHOR[4] = {0xCF, 0x69, 0xE8, 0xD5};
 static int nphases = 0;
 static uint16_t outlet_block_len = 0;
+static size_t expected_alarm_block_len = 0;
 static const char *cpu_name[5] = {
 	"Cont:",
 	"Inve:",
@@ -356,6 +362,30 @@ float get_float(const unsigned char *data)
 	return 0;
 }
 
+static bool_t get_response_byte(const unsigned char *response, const ssize_t response_len, const size_t offset, uint16_t *value)
+{
+	if (response_len <= 0 || offset >= (size_t)response_len)
+		return FALSE;
+
+	*value = response[offset];
+	return TRUE;
+}
+
+static bool_t get_response_word(const unsigned char *response, const ssize_t response_len, const size_t offset, uint16_t *value)
+{
+	if (response_len <= 0 || offset >= (size_t)response_len || (size_t)response_len - offset < 2)
+		return FALSE;
+
+	*value = get_word(response + offset);
+	return TRUE;
+}
+
+static void publish_runtime_low(uint16_t minutes)
+{
+	if (minutes != 0)
+		dstate_setinfo("battery.runtime.low", "%u", minutes * 60U);
+}
+
 /* lightweight function to calculate the 8-bit
  * two's complement checksum of buf, using XCP data length (including header)
  * the result must be 0 for the sequence data to be valid */
@@ -493,7 +523,7 @@ void init_meter_map(void)
 	bcmxcp_meter_map[BCMXCP_METER_MAP_PERCENT_BATTERY_LEFT].nut_entity = "battery.charge";
 	bcmxcp_meter_map[BCMXCP_METER_MAP_BATTERY_TIME_REMAINING].nut_entity = "battery.runtime";
 	bcmxcp_meter_map[BCMXCP_METER_MAP_BATTERY_DCUV_BAR_CHART].nut_entity = "battery.voltage.low";
-	bcmxcp_meter_map[BCMXCP_METER_MAP_LOW_BATTERY_WARNING_V_BAR_CHART].nut_entity = "battery.charge.low";
+	/* BCMXCP_METER_MAP_LOW_BATTERY_WARNING_V_BAR_CHART is a voltage threshold. */
 	bcmxcp_meter_map[BCMXCP_METER_MAP_BATTERY_DISCHARGING_CURRENT_BAR_CHART].nut_entity = "battery.current.total";
 	bcmxcp_meter_map[BCMXCP_METER_MAP_INPUT_VOLTS_PHASE_B].nut_entity = "input.L2-N.voltage";
 	bcmxcp_meter_map[BCMXCP_METER_MAP_INPUT_VOLTS_PHASE_C].nut_entity = "input.L3-N.voltage";
@@ -519,8 +549,12 @@ void init_meter_map(void)
 
 void init_alarm_map(void)
 {
+	int i;
+
 	/* Clean entire map */
 	memset(&bcmxcp_alarm_map, 0, sizeof(BCMXCP_ALARM_MAP_ENTRY_t) * BCMXCP_ALARM_MAP_MAX);
+	for (i = 0; i < BCMXCP_ALARM_MAP_MAX; i++)
+		bcmxcp_alarm_map[i].alarm_block_index = -1;
 
 	/* Set all alarm descriptions */
 	bcmxcp_alarm_map[BCMXCP_ALARM_INVERTER_AC_OVER_VOLTAGE].alarm_desc = "INVERTER_AC_OVER_VOLTAGE";
@@ -945,6 +979,16 @@ void init_ups_alarm_map(const unsigned char *map, unsigned char len)
 	unsigned int iIndex = 0;
 	unsigned int alarm = 0;
 
+	expected_alarm_block_len = 0;
+	for (iIndex = 0; iIndex < len; iIndex++) {
+		unsigned char bits = map[iIndex];
+
+		while (bits) {
+			bits &= (unsigned char)(bits - 1);
+			expected_alarm_block_len++;
+		}
+	}
+
 	/* In case of debug - make explanation of values */
 	upsdebugx(2, "Index\tAlarm\tSupported");
 
@@ -1010,6 +1054,50 @@ bool_t set_alarm_support_in_alarm_map(
 		upsdebugx(3, "%04d\t%s\tNo", bcmxcp_alarm_map[alarmMapIndex].alarm_block_index, bcmxcp_alarm_map[alarmMapIndex].alarm_desc);
 		return FALSE;
 	}
+}
+
+static bool_t alarm_is_active(const BCMXCP_ALARM_MAP_ENTRY_t *alarm, const unsigned char *answer, ssize_t answer_len)
+{
+	return (alarm->alarm_block_index >= 0 &&
+		alarm->alarm_block_index < answer_len &&
+		alarm->alarm_desc != NULL &&
+		answer[alarm->alarm_block_index] > 0) ? TRUE : FALSE;
+}
+
+static bool_t update_alarms(const unsigned char *answer, ssize_t answer_len)
+{
+	unsigned int iIndex;
+
+	if (answer_len < 0 || (size_t)answer_len != expected_alarm_block_len) {
+		upsdebugx(1, "Alarm block length %" PRIiSIZE " does not match map population %" PRIuSIZE "; keeping previous alarm state",
+			answer_len, expected_alarm_block_len);
+		return FALSE;
+	}
+
+	bcmxcp_status.alarm_on_battery = 0;
+	bcmxcp_status.alarm_low_battery = 0;
+	bcmxcp_status.alarm_replace_battery = 0;
+	alarm_init();
+
+	for (iIndex = 0; iIndex < BCMXCP_ALARM_MAP_MAX; iIndex++) {
+		if (alarm_is_active(&bcmxcp_alarm_map[iIndex], answer, answer_len)) {
+			alarm_set(bcmxcp_alarm_map[iIndex].alarm_desc);
+
+			if (iIndex == BCMXCP_ALARM_UPS_ON_BATTERY) {
+				bcmxcp_status.alarm_on_battery = 1;
+			}
+			else if (iIndex == BCMXCP_ALARM_BATTERY_LOW) {
+				bcmxcp_status.alarm_low_battery = 1;
+			}
+			else if (iIndex == BCMXCP_ALARM_BATTERY_TEST_FAILED ||
+				iIndex == BCMXCP_ALARM_BATTERY_NEEDS_SERVICE) {
+				bcmxcp_status.alarm_replace_battery = 1;
+			}
+		}
+	}
+
+	alarm_commit();
+	return TRUE;
 }
 
 unsigned char init_outlet(unsigned char len)
@@ -1107,7 +1195,8 @@ void init_ext_vars(void)
 			case PW_CONF_LOW_BATT:
 				dstate_setinfo("battery.runtime.low", "%d", 0);
 				dstate_setflags("battery.runtime.low", ST_FLAG_RW | ST_FLAG_STRING);
-				dstate_setaux("battery.runtime.low", 2);
+				/* Seconds: 0, or 60 through 1800 in whole-minute steps. */
+				dstate_setaux("battery.runtime.low", 4);
 				break;
 
 			case PW_CONF_BEEPER:
@@ -1231,21 +1320,17 @@ void init_limit(void)
 	}
 
 	/* Nominal input voltage */
-	value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_NOMINAL_INPUT_VOLTAGE));
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_NOMINAL_INPUT_VOLTAGE, &value) && value != 0) {
 		dstate_setinfo("input.voltage.nominal", "%u", value);
 	}
 
 	/* Nominal input frequency */
-	value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_NOMINAL_INPUT_FREQ));
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_NOMINAL_INPUT_FREQ, &value) && value != 0) {
 		uint16_t fnom = value;
 		dstate_setinfo("input.frequency.nominal", "%u", value);
 
 		/* Input frequency deviation */
-		value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_FREQ_DEV_LIMIT));
-
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_FREQ_DEV_LIMIT, &value) && value != 0) {
 			value /= 100;
 			dstate_setinfo("input.frequency.low",  "%d", fnom - value);
 			dstate_setinfo("input.frequency.high", "%d", fnom + value);
@@ -1253,83 +1338,73 @@ void init_limit(void)
 	}
 
 	/* Bypass Voltage Low Deviation Limit / Transfer to Boost Voltage */
-	value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_LOW_DEV_LIMIT));
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_LOW_DEV_LIMIT, &value) && value != 0) {
 		dstate_setinfo("input.transfer.boost.high", "%u", value);
 	}
 
 	/* Bypass Voltage High Deviation Limit / Transfer to Buck Voltage */
-	value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_HIGE_DEV_LIMIT));
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_HIGE_DEV_LIMIT, &value) && value != 0) {
 		dstate_setinfo("input.transfer.trim.low", "%u", value);
 	}
 
 	/* Low battery warning */
-	bcmxcp_status.lowbatt = answer[BCMXCP_EXT_LIMITS_BLOCK_LOW_BATT_WARNING] * 60;
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_LOW_BATT_WARNING, &value)) {
+		bcmxcp_status.lowbatt = value * 60;
 
-	/* Check if we should warn the user that her shutdown delay is too long? */
-	if (bcmxcp_status.shutdowndelay > bcmxcp_status.lowbatt)
-		upslogx(LOG_WARNING,
-			"Shutdown delay longer than battery capacity when Low Battery "
-			"warning is given. (max %u seconds)", bcmxcp_status.lowbatt);
+		/* Check if we should warn the user that her shutdown delay is too long? */
+		if (bcmxcp_status.shutdowndelay > bcmxcp_status.lowbatt)
+			upslogx(LOG_WARNING,
+				"Shutdown delay longer than battery capacity when Low Battery "
+				"warning is given. (max %u seconds)", bcmxcp_status.lowbatt);
+	}
 
 	/* Horn Status: */
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_HORN_STATUS];
-	if (value <= 2) {
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_HORN_STATUS, &value) && value <= 2) {
 		dstate_setinfo("ups.beeper.status", "%s", horn_stat[value]);
 	}
 
 	/* Minimum Supported Input Voltage */
-	value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_MIN_INPUT_VOLTAGE));
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_MIN_INPUT_VOLTAGE, &value) && value != 0) {
 		dstate_setinfo("input.transfer.low", "%u", value);
 	}
 
 	/* Maximum Supported Input Voltage */
-	value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_MAX_INPUT_VOLTAGE));
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_MAX_INPUT_VOLTAGE, &value) && value != 0) {
 		dstate_setinfo("input.transfer.high", "%u", value);
 	}
 
 	/* Ambient Temperature Lower Alarm Limit  */
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_AMBIENT_TEMP_LOW];
-	if (value != 0) {
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_AMBIENT_TEMP_LOW, &value) && value != 0) {
 		dstate_setinfo("ambient.temperature.low", "%u", value);
 	}
 
 	/* Ambient Temperature Upper Alarm Limit  */
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_AMBIENT_TEMP_HIGE];
-	if (value != 0) {
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_AMBIENT_TEMP_HIGE, &value) && value != 0) {
 		dstate_setinfo("ambient.temperature.high", "%u", value);
 	}
 
 	/*Sleep minimum load*/
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_SLEEP_TH_LOAD];
-	if (value != 0) {
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_SLEEP_TH_LOAD, &value) && value != 0) {
 		dstate_setinfo("battery.energysave.load", "%u", value);
 	}
 
 	/* Sleep delay*/
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_SLEEP_DELAY];
-	if (value != 0) {
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_SLEEP_DELAY, &value) && value != 0) {
 		dstate_setinfo("battery.energysave.delay", "%u", value);
 	}
 
 	/* Low batt minutes warning*/
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_LOW_BATT_WARNING];
-	if (value != 0) {
-		dstate_setinfo("battery.runtime.low", "%u", value);
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_LOW_BATT_WARNING, &value) && value != 0) {
+		publish_runtime_low(value);
 	}
 
 	/* Return to mains delay */
-	value = get_word(answer + BCMXCP_EXT_LIMITS_BLOCK_RETURN_STAB_DELAY);
-	if (value != 0) {
+	if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_RETURN_STAB_DELAY, &value) && value != 0) {
 		dstate_setinfo("input.transfer.delay", "%u", value);
 	}
 
 	/* Minimum return capacity*/
-	value = answer[BCMXCP_EXT_LIMITS_BLOCK_BATT_CAPACITY_RETURN];
-	if (value != 0) {
+	if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_BATT_CAPACITY_RETURN, &value) && value != 0) {
 		dstate_setinfo("battery.charge.restart", "%u", value);
 	}
 
@@ -1661,45 +1736,19 @@ void upsdrv_updateinfo(void)
 	}
 
 	/* Get alarm info from UPS */
-	res = command_read_sequence(PW_CUR_ALARM_REQ, answer);
-	if (res <= 0) {
-		upslogx(LOG_ERR, "Short read from UPS");
-		dstate_datastale();
-		return;
-	}
-	else
-	{
-		bcmxcp_status.alarm_on_battery = 0;
-		bcmxcp_status.alarm_low_battery = 0;
-		bcmxcp_status.alarm_replace_battery = 0;
-
-		/* Set alarms */
-		alarm_init();
-
-		/* Loop thru alarm map, get all alarms UPS is willing to offer */
-		for (iIndex = 0; iIndex < BCMXCP_ALARM_MAP_MAX; iIndex++) {
-			if (bcmxcp_alarm_map[iIndex].alarm_block_index >= 0 && bcmxcp_alarm_map[iIndex].alarm_desc != NULL) {
-				if (answer[bcmxcp_alarm_map[iIndex].alarm_block_index] > 0) {
-					alarm_set(bcmxcp_alarm_map[iIndex].alarm_desc);
-
-					if (iIndex == BCMXCP_ALARM_UPS_ON_BATTERY) {
-						bcmxcp_status.alarm_on_battery = 1;
-					}
-					else if (iIndex == BCMXCP_ALARM_BATTERY_LOW) {
-						bcmxcp_status.alarm_low_battery = 1;
-					}
-					else if (iIndex == BCMXCP_ALARM_BATTERY_TEST_FAILED) {
-						bcmxcp_status.alarm_replace_battery = 1;
-					}
-					else if (iIndex == BCMXCP_ALARM_BATTERY_NEEDS_SERVICE) {
-						bcmxcp_status.alarm_replace_battery = 1;
-					}
-				}
-			}
+	if (expected_alarm_block_len == 0) {
+		update_alarms(NULL, 0);
+	} else {
+		res = command_read_sequence(PW_CUR_ALARM_REQ, answer);
+		if (res <= 0) {
+			upslogx(LOG_ERR, "Short read from UPS");
+			dstate_datastale();
+			return;
 		}
 
-		/* Confirm alarms */
-		alarm_commit();
+		if (!update_alarms(answer, res)) {
+			upsdebugx(1, "Continuing update with the previous complete alarm state");
+		}
 	}
 
 	/* Get status info from UPS */
@@ -1819,80 +1868,61 @@ void upsdrv_updateinfo(void)
 	} else
 	{
 		/* Nominal input voltage */
-		value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_NOMINAL_INPUT_VOLTAGE));
-
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_NOMINAL_INPUT_VOLTAGE, &value) && value != 0) {
 			dstate_setinfo("input.voltage.nominal", "%u", value);
 		}
 
 		/* Bypass Voltage Low Deviation Limit / Transfer to Boost Voltage */
-		value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_LOW_DEV_LIMIT));
-
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_LOW_DEV_LIMIT, &value) && value != 0) {
 			dstate_setinfo("input.transfer.boost.high", "%u", value);
 		}
 
 		/* Bypass Voltage High Deviation Limit / Transfer to Buck Voltage */
-		value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_HIGE_DEV_LIMIT));
-
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_VOLTAGE_HIGE_DEV_LIMIT, &value) && value != 0) {
 			dstate_setinfo("input.transfer.trim.low", "%u", value);
 		}
 
 		/* Minimum Supported Input Voltage */
-		value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_MIN_INPUT_VOLTAGE));
-
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_MIN_INPUT_VOLTAGE, &value) && value != 0) {
 			dstate_setinfo("input.transfer.low", "%u", value);
 		}
 
 		/* Maximum Supported Input Voltage */
-		value = get_word((answer + BCMXCP_EXT_LIMITS_BLOCK_MAX_INPUT_VOLTAGE));
-
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_MAX_INPUT_VOLTAGE, &value) && value != 0) {
 			dstate_setinfo("input.transfer.high", "%u", value);
 		}
 
 		/* Horn Status: */
-		value = answer[BCMXCP_EXT_LIMITS_BLOCK_HORN_STATUS];
-
-		if (value <= 2) {
+		if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_HORN_STATUS, &value) && value <= 2) {
 			dstate_setinfo("ups.beeper.status", "%s", horn_stat[value]);
 		}
 		/* AAmbient Temperature Upper Alarm Limit  */
-		value = answer[BCMXCP_EXT_LIMITS_BLOCK_AMBIENT_TEMP_HIGE];
-
-		if (value != 0) {
+		if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_AMBIENT_TEMP_HIGE, &value) && value != 0) {
 			dstate_setinfo("ambient.temperature.high", "%u", value);
 		}
 
 		/*Sleep minimum load*/
-		value = answer[BCMXCP_EXT_LIMITS_BLOCK_SLEEP_TH_LOAD];
-		if (value != 0) {
+		if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_SLEEP_TH_LOAD, &value) && value != 0) {
 			dstate_setinfo("battery.energysave.load", "%u", value);
 		}
 
 		/* Sleep delay*/
-		value = answer[BCMXCP_EXT_LIMITS_BLOCK_SLEEP_DELAY];
-		if (value != 0) {
+		if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_SLEEP_DELAY, &value) && value != 0) {
 			dstate_setinfo("battery.energysave.delay", "%u", value);
 		}
 
 		/* Low batt minutes warning*/
-		value = answer[BCMXCP_EXT_LIMITS_BLOCK_LOW_BATT_WARNING];
-		if (value != 0) {
-			dstate_setinfo("battery.runtime.low", "%u", value);
+		if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_LOW_BATT_WARNING, &value) && value != 0) {
+			publish_runtime_low(value);
 		}
 
 		/* Return to mains delay */
-		value = get_word(answer + BCMXCP_EXT_LIMITS_BLOCK_RETURN_STAB_DELAY);
-		if (value != 0) {
+		if (get_response_word(answer, res, BCMXCP_EXT_LIMITS_BLOCK_RETURN_STAB_DELAY, &value) && value != 0) {
 			dstate_setinfo("input.transfer.delay", "%u", value);
 		}
 
 		/* Minimum return capacity*/
-		value = answer[BCMXCP_EXT_LIMITS_BLOCK_BATT_CAPACITY_RETURN];
-		if (value != 0) {
+		if (get_response_byte(answer, res, BCMXCP_EXT_LIMITS_BLOCK_BATT_CAPACITY_RETURN, &value) && value != 0) {
 			dstate_setinfo("battery.charge.restart", "%u", value);
 		}
 	}
@@ -2310,23 +2340,29 @@ int setvar (const char *varname, const char *val)
 	}
 
 	if (!strcasecmp(varname, "battery.runtime.low")) {
+		long seconds;
+
+		if (!str_to_long(val, &seconds, 10)) {
+			return STAT_SET_CONVERSION_FAILED;
+		}
+
+		if (seconds < 0 || seconds > 30 * 60 || seconds % 60 != 0) {
+			return STAT_SET_INVALID;
+		}
+
+		tmp = (int)(seconds / 60);
 
 		send_write_command(AUTHOR, 4);
 		sleep(PW_SLEEP);        /* Need to. Have to wait at least 0,25 sec max 16 sec */
 
-		tmp=atoi(val);
-		if (tmp < 0 || tmp > 30) {
-			return STAT_SET_INVALID;
-		}
-
 		cbuf[0]=PW_SET_CONF_COMMAND;
 		cbuf[1]=PW_CONF_LOW_BATT;
-		cbuf[2]=tmp&0xff;
+		cbuf[2]=(unsigned char)tmp;
 		cbuf[3]=0x0;
 
 		res = command_write_sequence(cbuf, 4, answer);
 		snprintf(success_msg, sizeof(success_msg)-1,
-			" Low battery warning time set to %d min", tmp);
+			" Low battery warning time set to %ld sec (%d min)", seconds, tmp);
 
 		return decode_setvar_exec(res, (unsigned char)answer[0], varname, success_msg);
 

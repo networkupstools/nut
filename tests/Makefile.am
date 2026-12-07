@@ -54,6 +54,7 @@ $(top_builddir)/common/libnutconf.la \
 $(top_builddir)/common/libcommonclient.la \
 $(top_builddir)/common/libcommon.la \
 $(top_builddir)/common/libparseconf.la \
+$(top_builddir)/clients/libupsclient-version.h \
 $(top_builddir)/clients/libupsclient.la \
 $(top_builddir)/clients/libnutclient.la \
 $(top_builddir)/clients/libnutclientstub.la: dummy @dotMAKE@
@@ -67,7 +68,11 @@ $(top_builddir)/clients/upslog$(EXEEXT): dummy @dotMAKE@
 # (sub-makes are independent as far as trying to write into same files):
 $(top_builddir)/common/libcommon.la $(top_builddir)/common/libcommonclient.la: $(top_builddir)/common/libparseconf.la
 $(top_builddir)/common/libcommonversion.la: $(top_builddir)/include/nut_version.h
+$(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la
 $(top_builddir)/clients/libnutclientstub.la: $(top_builddir)/clients/libnutclient.la
+
+# Some of our tests below may build libnutscan; that compilation would require a generated header:
+$(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
 
 if ENABLE_SHARED_PRIVATE_LIBS
 
@@ -258,6 +263,41 @@ EXTRA_DIST += getvaluetest.c hidparser.c nutdrv_qx_cypress_utest.c
 endif !WITH_USB
 EXTRA_DIST += driver-stub-usb.c
 
+TESTS += bcmxcp_runtime_low_utest
+bcmxcp_runtime_low_utest_SOURCES = bcmxcp_runtime_low_utest.c
+bcmxcp_runtime_low_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_runtime_low_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_runtime_low_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_runtime_low_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+TESTS += bcmxcp_meter_map_utest
+bcmxcp_meter_map_utest_SOURCES = bcmxcp_meter_map_utest.c
+bcmxcp_meter_map_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_meter_map_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_meter_map_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_meter_map_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+if WITH_USB
+if WITH_LIBUSB_1_0
+TESTS += bcmxcp_usb_transport_utest
+bcmxcp_usb_transport_utest_SOURCES = bcmxcp_usb_transport_utest.c
+bcmxcp_usb_transport_utest_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS) -DDRIVERS_MAIN_WITHOUT_MAIN=1
+bcmxcp_usb_transport_utest_LDADD = $(top_builddir)/drivers/libdummy_libusb.la $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBUSB_LIBS) -lm
+else !WITH_LIBUSB_1_0
+EXTRA_DIST += bcmxcp_usb_transport_utest.c
+endif !WITH_LIBUSB_1_0
+else !WITH_USB
+EXTRA_DIST += bcmxcp_usb_transport_utest.c
+endif !WITH_USB
+
 if WITH_GPIO
 TESTS += gpiotest
 
@@ -309,6 +349,24 @@ dstate_poll_test_LDADD = $(top_builddir)/drivers/libdummy_mockdrv_la-main.lo \
 dstate_poll_test_CFLAGS = $(driver_methods_utest_CFLAGS)
 dstate_poll_test_DEPENDENCIES = $(driver_methods_utest_LDADD) $(top_srcdir)/drivers/dstate.c
 
+TESTS += bcmxcp_alarm_utest
+bcmxcp_alarm_utest_SOURCES = bcmxcp_alarm_utest.c
+bcmxcp_alarm_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_alarm_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_alarm_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_alarm_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+TESTS += bcmxcp_limits_utest
+bcmxcp_limits_utest_SOURCES = bcmxcp_limits_utest.c
+bcmxcp_limits_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_limits_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_limits_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_limits_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
 if WITH_SNMP
 SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c
 
@@ -337,8 +395,6 @@ endif WITH_SNMP
 if WITH_NUT_SCANNER
 NUTSCAN_TEST_CFLAGS = $(AM_CFLAGS) $(LIBLTDL_CFLAGS) -I$(top_srcdir)/tools/nut-scanner -I$(top_srcdir)/clients -I$(top_builddir)/clients
 NUTSCAN_SELECTION_TEST_LDADD = $(NUT_LIBCOMMON) $(LIBLTDL_LIBS) $(NETLIBS)
-$(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la
-	+@cd $(@D) && $(MAKE) $(AM_MAKEFLAGS) $(@F)
 nutscan-selection-test.c: $(top_builddir)/clients/libupsclient-version.h
 
 TESTS += nutscan-selection-test
