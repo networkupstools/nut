@@ -1687,8 +1687,9 @@ static const char *get_abm_status(const unsigned char *answer, ssize_t answer_le
 		return NULL;
 	}
 
-	/* XCP Rev C1 section 5.7: each reporting string has one status byte,
-	 * followed by the ABM count and the ABM statuses, internal first.
+	/* XCP Rev C1 section 5.7: each reporting external string contributes
+	 * one battery test status byte. The ABM count and ABM statuses follow,
+	 * with the internal batteries first.
 	 * The string count is at offset 18 in both examples below.
 	 *
 	 * Powerware 5115 RM response:
@@ -1722,6 +1723,7 @@ static void update_battery_data(const unsigned char *answer, ssize_t answer_len)
 	uint16_t test_status;
 	const char *status;
 
+	/* The first byte of the Battery Data Block is the battery test status. */
 	if (get_response_byte(answer, answer_len, BCMXCP_BATTDATA_BLOCK_BATT_TEST_STATUS, &test_status)) {
 		status = nut_find_infoval(batt_test_info, test_status, TRUE);
 		if (status != NULL) {
@@ -1881,7 +1883,7 @@ void upsdrv_updateinfo(void)
 		status_commit();
 	}
 
-	/* Get battery data from the UPS. */
+	/* Poll the UPS for battery data, which may be unavailable. */
 	res = command_read_sequence(PW_BATTERY_REQ, answer);
 	if (res <= 0) {
 		upsdebugx(1, "Failed to read Battery Status from UPS");
