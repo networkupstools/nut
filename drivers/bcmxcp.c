@@ -1688,7 +1688,19 @@ static const char *get_abm_status(const unsigned char *answer, ssize_t answer_le
 	}
 
 	/* XCP Rev C1 section 5.7: each reporting string has one status byte,
-	 * followed by the ABM count and the ABM statuses, internal first. */
+	 * followed by the ABM count and the ABM statuses, internal first.
+	 * The string count is at offset 18 in both examples below.
+	 *
+	 * Powerware 5115 RM response:
+	 * 02 00 78 1d 42 00 e0 17 42 1e 00 00 00 00 00 00 00 00 00 01 03
+	 * With no external strings, the ABM count is at offset 19 and the
+	 * internal ABM status is at offset 20.
+	 *
+	 * Powerware 9130 response:
+	 * 03 0a d7 25 42 0a d7 25 42 00 9a 19 6d 43 cd cc 4c 3e 01 00 01 03
+	 * The one external string has a status byte at offset 19 (00, no test
+	 * run). The ABM count is at offset 20 and the internal status at 21.
+	 */
 	count_offset = BCMXCP_BATTDATA_BLOCK_NUMBER_OF_STRINGS + 1U + strings;
 	if (!get_response_byte(answer, answer_len, count_offset, &count)
 		|| count == 0

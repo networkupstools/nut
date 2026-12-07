@@ -337,7 +337,7 @@ https://github.com/networkupstools/nut/milestone/13
     * Validate current-alarm response lengths against the alarm map, preserving
       the last complete alarm state when a response is truncated or overlong.
     * Validate battery charger status against the received ABM data, clearing
-      stale status when a battery response provides no usable ABM entry.
+      stale status when a battery response provides no usable ABM entry. [PR #3913]
 
  - `bestups` driver updates:
     * Fixed Megatec Q1 parser to expect specific response format and avoid
