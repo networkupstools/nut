@@ -45,6 +45,14 @@ https://github.com/networkupstools/nut/milestone/13
    (not 3 like before) for easier initial indentation of new entries.
 
  - Fix fallout of development in NUT v2.8.0 through v2.8.5:
+    * `usbhid-ups` with `cps-hid` (CyberPower/PowerWalker 0764:0501 and
+      0764:0601): input and output voltage were truncated to 8 or 9 bits,
+      because the report descriptor declared a narrower Logical Maximum than
+      the 16-bit item. Such items are now widened to their full range.
+      [issue #3789]
+    * `upsdrvctl shutdown` without a device name now also shuts down devices
+      with `sdorder` above 0. The list was walked once for the first order
+      only, so later orders were skipped. [issue #3793]
     * `libnutconf`: character reads from a TCP socket now use the Windows
       socket API, matching string reads. Previously they failed with a bad
       file descriptor error on Windows. [issue #2293]
@@ -77,11 +85,20 @@ https://github.com/networkupstools/nut/milestone/13
         disabled as a result. The names it tried, and why each one failed,
         are logged at debug level 1 instead, since a failed name followed by
         a working one is not a failure. [PR #3739]
+      - Consolidated repeated library selection into a shared helper with
+        explicit candidate lists, preserving lookup order and loading
+        behavior. Added regression tests for library selection, initialization
+        and cleanup. [PR #3760]
       - When the NUT client library was not found under its known file names
         and had to be loaded by the libtool default search instead, the
         result was stored as the availability of the XML/HTTP scan. So the
         `-M` scan could be disabled despite a working `libneon`, or offered
         without one (impacts NUT v2.8.3 through v2.8.5). [PR #3657]
+      - `nut-scanner` crashed in USB scans in 32-bit Windows builds: it
+        called the dynamically loaded libusb-1.0 methods as default C
+        functions, but there they use the calling convention of Windows
+        API methods (`LIBUSB_CALL`), so the stack got misaligned (impacts
+        all NUT 2.8.x until now). [PR #3791]
     * USB drivers: fixed an out-of-bounds read of the candidate HID report
       descriptor lengths, which could cause a segmentation fault (regression
       added in NUT v2.8.5 release). [PR #3550]
@@ -107,10 +124,16 @@ https://github.com/networkupstools/nut/milestone/13
       It captured the standard output, which went to a file, so the message
       was always empty. [PR #3809]
 
+ - USB drivers have a new `usb_request_min_gap_us` option, a minimum time
+   between USB control requests, for devices that refuse requests sent too
+   soon and then stop answering until a USB reset. `usbhid-ups` subdrivers
+   can provide a default; the CyberPower one uses `100` for `0764:0501`.
+   [issue #3808, PR #3814]
+
  - USB drivers now prefer the longer of conflicting HID report descriptor
    lengths for EcoFlow devices using USB ID `3746:ffff`. This makes the
    complete descriptor available on affected River 3 Plus firmware while
-   retaining the shorter length as a fallback.
+   retaining the shorter length as a fallback. [PR #3568]
 
  - Windows serial compatibility: fixed timeout handling to return data
    already received as a successful short read, while safely canceling
@@ -310,6 +333,10 @@ https://github.com/networkupstools/nut/milestone/13
       failure causes than just a timeout; quieter retry logging to avoid
       severe syslog/journal thrashing. [PR #3571, #3414]
 
+ - `bcmxcp` driver updates:
+    * Validate current-alarm response lengths against the alarm map, preserving
+      the last complete alarm state when a response is truncated or overlong.
+
  - `bestups` driver updates:
     * Fixed Megatec Q1 parser to expect specific response format and avoid
       blind `scanf()` usage. [#GHSA-hwqr-5pjj-3m25]
@@ -322,12 +349,23 @@ https://github.com/networkupstools/nut/milestone/13
       corresponding `nutdrv_qx` transports, which this code predates.
 
  - `dummy-ups` driver updates:
+    * Playback of `nut-recorder` sequences now handles recorded alarm
+      descriptions as they appear, change, and clear. [PR #3867]
     * Repeater mode now marks data stale after a failed refresh, including
       an interrupted variable list, and restores freshness after a complete
       response. Runtime reconnection attempts continue as before. [PR #3648]
     * Added `authconf` driver parameter for repeater mode to control
       authentication configuration discovery. It accepts `default`, `none`,
       or a specific authconf file path. [issue #3329]
+
+ - `generic_modbus` and `adelsystem_cbi` driver updates [PR #3647]:
+    * both drivers now read Modbus bit and register values into correctly
+      sized buffers before converting them for driver use.
+    * both drivers now preserve communication errors when deciding whether
+      to reconnect. They now reuse the configured connection context and
+      keep retrying after a failed runtime reconnect, preserving custom
+      TCP ports and reporting stale data until polling recovers.
+    * `adelsystem_cbi` no longer reads past its onboard-temperature alarm table.
 
  - `huawei-ups2000` driver updates:
     * Fixed a Modbus compatibility problem that made changing any variables
@@ -349,6 +387,293 @@ https://github.com/networkupstools/nut/milestone/13
       care to constrain permitted lengths and offsets. [#GHSA-6p5c-r2jg-r9mj]
 
  - `nhs_ser` driver updates:
+    * The built-in model data now carries, for the models whose manufacturer
+      product sheet could be matched by name, the nominal power in W, the
+      full-load efficiency (on mains at the same voltage, on mains converting
+      between 120V and 220V, and on battery) and the capacity of the factory
+      batteries. The power factor is derived from that data (most NHS
+      line-interactive models are rated 0.5 or 0.6) instead of always
+      assuming 0.9, which overstated real power and runtime. Values in
+      `ups.conf` take precedence over the built-in data: `va` (previously
+      ignored for models the driver already knew), `pf`, `ah` and the new
+      `efficiency_line`, `efficiency_line_conv` and `efficiency_inverter`
+      settings; malformed or out-of-range values are rejected at startup.
+      [PR #3836]
+    * The model data is a `switch` with one `case` per model code again, as
+      in the first versions of the driver, instead of a table indexed by the
+      code and filled through a macro. Each value is assigned to a named
+      field, which makes the data of a model easier to maintain and easier
+      to read for whoever maintains the driver. [PR #3836]
+    * Every model value is now resolved in one place and in one order: the
+      `ups.conf` setting, then the `case` of the reported model, then the
+      "unknown device", which is the answer for a code without a `case` and
+      the only holder of the driver's defaults (power factor, battery
+      voltage, input threshold margin). The helper functions no longer carry
+      defaults of their own. As a consequence, a model the driver does not
+      know no longer stops the driver when `va` is not set: that fatal error
+      was raised from inside the polling loop, so the driver started and
+      then died with only "Data stale" visible through `upsdrvctl`. A rating
+      that stays unknown just leaves out the variables that depend on it.
+      The `vbat` setting is now range-checked at startup. [PR #3836]
+    * Reworked the `battery.runtime` estimate. The previous one divided the
+      capacity by the current of the load over a single 12V battery: it
+      ignored the other batteries, the inverter losses and the fact that a
+      lead-acid battery emptied in minutes delivers a fraction of its
+      nominal capacity. Compared with the runtimes the manufacturer declares
+      for 110 products at full and half load, it was within one third of the
+      declared figure in 11% of the cases, ranging from 9 times too low to
+      4.3 times too high. The new estimate shares the load, corrected by the
+      inverter efficiency, among all the batteries and applies Peukert's law
+      to each one; it is within one third in 88% of the same cases. While
+      the UPS reports no load the variable is now removed, instead of
+      staying at the last value calculated. [PR #3836]
+    * `battery.runtime` now counts down during a discharge and comes back
+      on mains. It used to be how long full batteries last at the present
+      load and nothing else, so it only followed the load: on a real unit it
+      went up in the middle of a discharge when the load fell by 1%. The
+      driver now keeps the share of a full battery that is left, which
+      falls with the time on battery and recovers over the new `chargetime`
+      setting (12 hours by default). [PR #3836]
+    * Added the `runtimecal`, `chargetime` and `idleload` settings, with the
+      meaning and format they have in the `blazer` and `nutdrv_qx` drivers:
+      two runtimes at two loads, from which the driver draws the curve it
+      uses for `battery.runtime`. The models whose manufacturer product
+      sheets declare the runtime at full and at half load are calibrated
+      with those two points out of the box, and `runtimecal` replaces them
+      with figures measured on the unit itself. A unit whose battery set
+      was changed in `ups.conf` (`ah`, `numbatteries` or `vbat`) keeps the
+      estimate from the battery capacity unless it gets a `runtimecal` of
+      its own. `battery.charge` still comes from the battery voltage. [PR #3836]
+    * `vbat` now means only the nominal voltage of one battery (12V in every
+      NHS model), and the driver works out from the voltage reading itself
+      how many batteries it covers. Before, the charge treated `vbat` as one
+      battery while `battery.voltage.nominal` treated it as the bank, so no
+      value suited both: a two-battery unit reporting 13.6V showed 57% of
+      charge with `vbat = 24`. `battery.charge` and
+      `battery.voltage.nominal` are now right with no setting, whether the
+      UPS reports one battery or a pair. Installations that set `vbat` to
+      the bank voltage should remove that line. `vbat` also accepts
+      decimals now (for example 12.8), for units whose batteries were
+      replaced by another kind; it used to be truncated to an integer, and
+      `battery.voltage.nominal` is published with two decimals accordingly.
+      [PR #3836]
+    * `battery.voltage` and `battery.voltage.nominal` now report the voltage
+      of the whole bank, measured and nominal, which is what these names
+      mean in NUT and what the front panel of the UPS shows. Most units
+      send the voltage of one battery whatever the size of the bank, and
+      the driver published that reading as it came: a unit with two
+      batteries in series showed 13.60 where its panel shows 27.2V. For
+      batteries in series the voltage of one battery is now multiplied by
+      their number (see `numbatteries` and `battery_series`).
+      `battery.charge`, `battery.current` and `battery.runtime` are not
+      affected. Graphs and alerts based on `battery.voltage` will show a
+      step after the update. [PR #3836]
+    * `battery.capacity.nominal` is now the capacity in Ah, the same value
+      as `battery.capacity`. It used to be that capacity multiplied by the
+      power factor, a figure with no meaning. [PR #3836]
+    * The `debug_pkt_raw`, `debug_pkt_data` and `debug_pkt_hwinfo` flags
+      now work when written as flags, with just their name. They were
+      read as values, so the packet diagnostics only turned on when a value
+      was assigned to them (for example `debug_pkt_data = 1`). [PR #3836]
+    * `battery.charge` is now a scale from 0% at 10.8V for each 12V battery
+      to 100% at 13.2V, following `vbat` in proportion. The previous value
+      was the reading as a percentage of the nominal voltage, which only
+      went from 100% down to about 90% over a complete discharge: in 16
+      discharges logged from a real unit it stayed at 100% until about half
+      of the time was left and showed 90% when the UPS raised its low
+      battery flag. With the new scale that flag falls at 0%, and the value
+      stays within 20 points of the share of the time really left for 74%
+      of the discharge time, against 20% before. It remains an estimate
+      from the voltage alone, as the UPS does not report a charge. The new
+      `charge_scale` setting selects another scale, from 10.5V to 12.6V.
+      [PR #3836]
+    * `ups.status` now carries `DISCHRG` for as long as the UPS runs on
+      battery. The driver only set `OB`, and the NUT core added and removed
+      `DISCHRG` by itself as `battery.charge` moved, so on a real unit the
+      status alternated between `OB` and `OB DISCHRG` every few seconds.
+      [PR #3836]
+    * Reworked how the driver starts talking to the UPS, after the sequence
+      that the Python monitor this driver was ported from has always used.
+      It now tells the UPS to stop sending packets (two stop requests) and
+      discards what had already arrived before it asks for the hardware
+      information packet, and it sends the compatibility, the short and the
+      long request in that order, each followed by a pause, instead of
+      long, short and compatibility 250 ms apart. With the long request
+      last, its answer, the one with the serial number, is the one the
+      driver keeps; before, the serial number could show up in one run and
+      as dashes in the next. The stop requests are also sent when the
+      driver exits. The new `command_delay` setting is that pause, in
+      milliseconds (default 1000), named after the setting of the
+      `tripplitesu` driver, and the new `stop_packet` setting turns the
+      stop requests off (`stop_packet = 0`) for a unit that does not take
+      them well. [PR #3836]
+    * Added the `init_packet` setting, to choose which request for the
+      hardware information packet is sent to the UPS: the three of them
+      (0, the default), only the compatibility one (1), only the short one
+      (2) or only the long one (3), which is the one answered with the
+      serial number. [PR #3836]
+    * The driver now notices a UPS that stops sending packets while the
+      port stays open, for example with a loose cable on a real serial
+      port. After `silence_timeout` seconds without a packet (new setting,
+      default 10, 0 to turn it off) the data are given as stale and the
+      hardware information packet is requested again until the UPS
+      answers. Before, the last values read stayed published as current
+      with no time limit. [PR #3836]
+    * Numbers that were fixed in the code are now settings, each with the
+      old number as its default: `init_long_tries`, `init_retry_delay`,
+      `init_retry_step` and `init_retry_max` for the repetition of the
+      request for the hardware information packet (6 long requests, a wait
+      of 2s growing by 0.1s up to 6s), `reopen_tries` for the attempts to
+      reopen the port (3), `vin_warn_factor` for the doubling of the
+      warning margin of the input voltage thresholds (2),
+      `battery_rating_hours` and `peukert_exponent` for the runtime
+      estimated from the battery capacity (20 and 1.25) and
+      `charger_unit_ma` for the scale of the charger current (30). [PR #3836]
+    * The two ends of the `battery.charge` scale are now published as
+      `battery.voltage.high` and `battery.voltage.low`, as voltages of the
+      whole bank, and `override.battery.voltage.high` and
+      `override.battery.voltage.low` in `ups.conf` replace them with your
+      own, the way the `blazer` and `nutdrv_qx` drivers take theirs. The
+      low transfer voltage assumed before the hardware information packet
+      arrives can be given with `default.input.transfer.low`. [PR #3836]
+    * The driver manual now describes a problem of the units with a USB
+      port (USB ID `0925:1241`) on Linux, and its remedy: the kernel puts
+      the device to sleep a few seconds after the serial port is closed
+      (USB autosuspend) and the unit does not wake up, so the port cannot
+      be opened again when the driver is started or reconnects. A udev
+      rule that keeps the device awake avoids it. Found and solved by
+      @luizluca. [PR #3836]
+    * Added the `serial_flush` setting, to choose what the driver discards
+      from the serial port every time it opens it: nothing (0), only the
+      input (1), only the output (2) or the input and the output queues,
+      as before (3, the default). The driver has not sent anything at
+      that moment, so the output queue has nothing of its own to discard.
+      It is there for a machine that stops inside that call, as reported
+      for a Raspberry Pi 3. [PR #3836]
+    * Added the `requesthwpkt` setting, to choose when the hardware
+      information packet is requested again while the driver runs: only
+      without a valid one or after a silence, as before (0, the default),
+      also when mains returns from a failure (1), or also after every
+      reading (2). With 1, a unit that selects its input voltage by itself
+      and comes back on another mains voltage gets `input.voltage.nominal`,
+      the transfer points and the input voltage thresholds of the new
+      range without restarting the driver; before, they kept the range
+      found at startup. Reported by @luizluca. [PR #3836]
+    * Added the `serial_dtr` and `serial_rts` settings, which give the DTR
+      and RTS lines of the serial port the state 1 or 0 every time the
+      driver opens it. Without them the driver does not touch the lines,
+      as before. They do, one line at a time, what `cablepower` does in
+      the `blazer_ser` and `nutdrv_qx` drivers. [PR #3836]
+    * Fixed the flags of the hardware information packet (220V input, 220V
+      output, buzzer and others), which were read from the wrong end of
+      their byte. A unit fed from 220V mains was taken as a 120V one and
+      got the 120V transfer points, input voltage thresholds and nominal
+      input voltage. The new `invert_bits_hwinfo` and `invert_bits_data`
+      settings choose the order of the flags of each packet, should a unit
+      turn out to be different. [PR #3836]
+    * `battery.voltage`, `battery.voltage.nominal` and `battery.packs` are
+      no longer published for the first second or two after startup, while
+      the number of batteries is not known yet. They used to show the
+      reading of one battery, a nominal voltage of 12V and 0 packs until
+      the hardware information packet arrived. [PR #3836]
+    * Fixed `battery.current` and `battery.current.total`. They are now
+      calculated only while the UPS runs on battery, from the load in W
+      divided by the inverter efficiency, and are 0 on mains, where the
+      batteries do not supply the load; they used to show the on-battery
+      figure at all times and without the inverter losses. The total was
+      always the current of one battery times the number of batteries,
+      which overstated the current of a bank wired in series by as many
+      times as it has batteries. It now follows the wiring: the model data
+      records, from the manufacturer's product sheets, whether the factory
+      batteries are in series (assumed when unknown), and the new
+      `battery_series` setting (1 in series, 0 in parallel) replaces it for
+      units wired differently. [PR #3836]
+    * Data from one UPS is no longer carried over to another. The driver
+      already asked for the hardware information again after reopening the
+      port, so that a replaced UPS would be recognized, but the nominal
+      power, power factor, battery capacity and number of batteries resolved
+      for the previous unit, and its minimum and maximum power statistics,
+      stayed in use. When the answer now shows a different unit (model code,
+      hardware or firmware version, number of batteries or serial number),
+      all of that is discarded, the variables that depended on it are
+      removed and the driver starts over for the new unit, logging a notice.
+      Units that answer exactly alike cannot be told apart and still need a
+      driver restart. [PR #3836]
+    * The two-byte readings of the data packet (input voltage, its minimum
+      and maximum, output voltage, temperature and battery voltage) can now
+      be decoded in two ways, chosen for each reading by the new `read16_vin`,
+      `read16_vin_min`, `read16_vin_max`, `read16_vout`, `read16_temp` and
+      `read16_vbat` settings. 0, the default, keeps the driver's decoding
+      as an integer part and a fraction, as the manufacturer's protocol
+      document describes; 1 takes the two bytes as one 16-bit number, as
+      the manufacturer's own monitoring software does. The two only differ
+      above 255 (25.5V for the battery). [PR #3836]
+    * The `OVER` status is now set when the load goes above the new
+      `overload_perc` setting, 105 by default, which is the limit used by
+      the manufacturer's monitoring software; 0 turns the check off. [PR #3836]
+    * Packet diagnostics (the `debug_pkt_data` flag):
+      `experimental.nhs.data.battery_tension` and
+      `experimental.nhs.data.nominaltension`, the measured and the nominal
+      voltage of the whole bank, now follow the `numbatteries` and
+      `battery_series` settings and the number of batteries the reading
+      covers. `experimental.nhs.data.perc_output` (the old charge formula)
+      and `experimental.nhs.data.timeremain` (never calculated, always 0)
+      were removed. [PR #3836]
+    * Fixed the power readings. `ups.power` and `output.power` now carry the
+      apparent power in VA, and `output.realpower` the real power in W:
+      `ups.power` used to repeat the real power, and the two `output.*`
+      values were exchanged. `output.power.maximum` and
+      `output.power.minimum` now track the apparent power, and the minimum
+      (also `output.power.minimum.percent`) starts from the first reading
+      instead of staying at 0 forever. Graphs and alerts based on these
+      variables will show a step after the upgrade. [PR #3836]
+    * Fixed `input.voltage.high.warning` and `input.voltage.high.critical`,
+      which added their margin to the high transfer point instead of
+      subtracting it. Both thresholds ended up above the point where the UPS
+      already goes to battery, with the warning above the critical (for a
+      transfer point of 156V: 162.24V and 159.12V, now 149.76V and 152.88V).
+      The doubling of the warning margin is now decided separately for the
+      low and the high pair of `vin_*_perc` settings. [PR #3836]
+    * The `serial_flow_control` setting now defaults to `none` instead of
+      `hardware`. The manufacturer's protocol document specifies no
+      handshaking, and with hardware flow control a port that never raises
+      its "clear to send" line (some USB CDC-ACM bridges, 3-wire serial
+      cables) blocked the request that starts the communication, leaving the
+      UPS silent and the data stale. Installations that relied on the
+      previous default can set `serial_flow_control = hardware`. [issue #3510,
+      PR #3836]
+    * The `bypassasalarm` setting now defaults to 0. The "bypass active" status
+      bit had been read as a fault indication, which the manufacturer's
+      protocol document and monitoring software manual do not say. The event
+      log of that monitoring software shows the bit set in every event logged
+      on mains and clear in every event logged on inverter: it marks that the
+      load is fed from mains, so the previous default reported a healthy UPS
+      as `ALARM OL`. Some models keep the bit clear on mains, so the setting
+      remains for units where it marks a real bypass condition. [issue #3510,
+      PR #3836]
+    * The `[220V IN]` and `[220V OUT]` alarms are no longer raised. The two
+      status bits behind them only tell that the input or the output is at
+      220V, which the manufacturer's protocol document lists among the
+      operating states and its monitoring software stores as nominal
+      voltages. As alarms, they left every unit fed from 220V mains with a
+      permanent `ALARM` status. The same information is in
+      `input.voltage.nominal` and `output.voltage.nominal`. [PR #3836]
+    * `ups.efficiency` now reports the manufacturer's full-load rating for the
+      current operating mode and is not published when no rating is known.
+      The previous formula multiplied the input voltage by the output voltage
+      and reported values such as 155%; the protocol has no input power or
+      current from which efficiency could be measured. [issue #3510, PR #3836]
+    * The `ah` setting is no longer mandatory: the model data may supply the
+      capacity, and when neither does, the driver omits `battery.capacity`
+      and `battery.runtime` instead of exiting. Its format
+      is validated in `upsdrv_initinfo()`, before any packet is decoded.
+      Previously it was first read inside the polling loop, so a missing
+      value killed the driver after the first valid data packet and, when
+      started through `upsdrvctl`, the only visible symptom was "Data stale".
+      [issue #3510, PR #3836]
+    * Fixed the `numbatteries` override, which was registered under that name
+      but looked up as `numbat` and therefore never took effect; the value
+      must now be a positive integer when present. [PR #3836]
     * Modernized serial communication and added validated settings for baud
       rate, data bits, parity, stop bits, flow control, per-byte read timeout,
       and transmission pacing. Also improved serial resource handling and
@@ -469,8 +794,8 @@ https://github.com/networkupstools/nut/milestone/13
       from OMRON-authored GPL driver version 1.00 distributed in the Synology
       DSM 7.3-86009 GPL sources and version 1.02 distributed in the QNAP QTS
       5.2.3 GPL sources. Polling and the direct shutdown commands were verified
-      on an unloaded BN150T over USB; other OMRON models and serial connections
-      are untested. [issue #3112, PR #3554]
+      on unloaded BN150T, BW55T and BY50S over USB; other OMRON models and
+      serial connections are untested. [issue #3112, PR #3554]
     * Updated `voltronic` subdriver to support Microtek/Voltronic UPS devices
       that report `QPI` as `(PI71`, such as Microtek GI3KL 3000VA Online UPS.
       [PR #3655]
@@ -510,11 +835,44 @@ https://github.com/networkupstools/nut/milestone/13
      the read command that was sent while the handshake reply was still in
      flight. [issue #3500]
    * Compute `battery.charge` as `raw / 2.55` so a fully charged battery
-     reports exactly 100 % instead of 100.2 %.
+     reports exactly 100 % instead of 100.2 %. [issue #3500, PR #3504]
    * Added a `va` option to override the apparent-power rating when the
      firmware model id is shared between product lines, correcting
      `ups.power.nominal`, `ups.realpower.nominal` and the computed
      `ups.load`. [issue #3500]
+   * Added an optional battery runtime model, enabled by `runtimecal`
+     (same semantics as in `nutdrv_qx`), with `chargetime`, `battery_ah`,
+     `extbatt_ah`, `obload_factor` and `runtime_low` options. The firmware
+     reports no runtime and its charge byte is voltage-based, so the driver
+     now publishes its own `battery.charge` estimate (energy-integrated on
+     battery, recovering along the charge time on mains) and
+     `battery.runtime`, keeps the firmware value in `battery.charge.approx`,
+     raises `LB` below `runtime_low`, and persists the estimate in the state
+     path across driver restarts (`soc_save_interval`, 60 s by default, 0 to
+     disable; see the man page for storage considerations). The saved file
+     is created with a 022 umask. The load behind the runtime figure is
+     averaged over about 5 minutes on mains and 15 seconds on battery.
+     Calibration procedure and values measured on a brand new Easy Pro
+     3200 VA are in the man page. [PR #3716]
+   * Added `test.battery.stop` (the OEM `cancelDischarge` action), gated by
+     `allow_shutdown` like `test.battery.start.deep`. [PR #3716]
+   * Added read-only support for the Ragtech Easy Way units ("family 14",
+     "NEW/QUADRI" in the OEM device table; 21 models), which share the USB
+     ids of the Easy Pro but push, on their own, a 32-byte frame with a
+     checksum at 2560 baud instead of answering polls. The new `family` option
+     (`auto`, `10` or `14`) selects the protocol; by default the driver first
+     listens passively and only then falls back to the Easy Pro polling,
+     which is unchanged. No write command is known for these units, so
+     nothing is sent to them and no instant commands are offered. Only
+     the on-line and on-battery states, voltages, frequency, load, battery
+     and temperature were checked against captures of the OEM software.
+     The line speed is 2560 baud, set directly (no standard constant); frames
+     are accepted only if the constant registers match a reference confirmed
+     by two frames and the values are plausible, and the rarely seen status
+     bits need two consecutive frames. `battery.charge` is 100 on mains with
+     the battery full and a short average otherwise, so the voltage ripple
+     no longer makes the NUT core add a spurious `DISCHRG`; `DISCHRG` is
+     set on battery. [issue #3755, PR #3798]
 
  - `richcomm_usb` driver updates:
     * Completed support for NUT standard USB configuration options, and fixed
@@ -658,6 +1016,12 @@ https://github.com/networkupstools/nut/milestone/13
       broken maximum from HID global state. Both `battery.runtime` and
       `battery.voltage` then read as nonsense; platforms with a 64-bit `long`
       were unaffected. [PR #3555]
+    * `idowell-hid` subdriver now also repairs the Usage Page of two
+      `PresentStatus` flags in those GoldenMate packs: the firmware leaves the
+      Battery System page selected, so the intended `Good` and
+      `ShutdownImminent` bits were decoded as `AtRateTimeToEmpty` and
+      `AverageTimeToEmpty` and ignored. They now feed the `OFF` and `LB`
+      status flags via the existing mappings. [issue #3015, PR #3726]
     * Added the `microdowell-hid` subdriver for the MicroDowell `Enterprise USB`
       interface (USB ID `075d:0201`), as fitted to the B.8 (800 VA). The device
       was previously unsupported, and its report descriptor is broken in three
@@ -688,12 +1052,6 @@ https://github.com/networkupstools/nut/milestone/13
       declared length, and that capacity is what gets requested and clamped
       against. Devices already using the tweak (some APC Back-UPS models) now
       receive the intended full-buffer request. [issue #3712, PR #3729]
-    * `idowell-hid` subdriver now also repairs the Usage Page of two
-      `PresentStatus` flags in those GoldenMate packs: the firmware leaves the
-      Battery System page selected, so the intended `Good` and
-      `ShutdownImminent` bits were decoded as `AtRateTimeToEmpty` and
-      `AverageTimeToEmpty` and ignored. They now feed the `OFF` and `LB`
-      status flags via the existing mappings. [issue #3015, PR #3726]
     * `mge-hid` subdriver updated to suppress `CHRG` status on constant-charge
       mode devices when battery is fully charged. [issue #3518, PR #3519]
     * `mge-hid` subdriver: extended the `mge_model_names[]` list for the
@@ -728,6 +1086,19 @@ https://github.com/networkupstools/nut/milestone/13
       against its 900 W rating. Note this is a behaviour change for units that
       report a non-zero `ActivePower`: the reading moves from `ups.power` to
       `ups.realpower`. [issue #3580, PR #3581]
+    * `tripplite-hid` subdriver: on Minuteman UPSes with USB ID `05dd:a0a0`
+      (Delta's vendor ID), `tripplite_fix_report_desc()` now also repairs two
+      Report Descriptor defects which left `input.voltage`, `output.voltage`
+      and `battery.voltage` at `0.0` and both frequencies at `870.0`: the
+      16-bit measurement fields declare a Logical Maximum of 255, so their
+      reports were masked to 8 bits, and the values are sent as tenths but
+      declare a Unit Exponent of 1. The fix widens those Logical Maximums to
+      the field size and sets the Unit Exponents which mean tenths (6 for
+      volts, -1 for hertz and amperes). The `delta_ups-hid` subdriver now
+      leaves `05dd:a0a0` to `tripplite-hid` even when the `productid` option
+      is set; it used to claim the device then, without these fixes.
+      Verified on a Minuteman Entrust ETR1500LCD, which now reports 122.3 V
+      input, 123.6 V output, 59.9 Hz and 28.1 V battery. [issue #1852, PR #3764]
     * in `legrand-hid` subdriver the `beeper.disable` instant command now
       sends `AudibleAlarmControl=1` ("disabled") instead of `3` ("muted"),
       so the buzzer stays off across alarms; added `beeper.mute` and
@@ -739,6 +1110,12 @@ https://github.com/networkupstools/nut/milestone/13
       so `libhid` scaled a set bit to `0.01`: `ACPresent` never read as true
       and the UPS was reported `OB` while on mains, and `LB` could never be
       raised. It can be turned off with `disable_fix_report_desc`. [PR #3738]
+    * `ecoflow-hid` subdriver: the `battery.runtime` minutes-to-seconds
+      conversion returned a newly allocated string on every call, which the
+      driver never freed; with this quick-polled value the driver leaked
+      128 bytes per poll (about 14 MB per day at `pollinterval=1`). It now
+      uses a static buffer like the other conversion functions. [issue #3787,
+      PR #3788]
     * Added a new `vertiv-hid` subdriver for the Vertiv Liebert GXT5 (USB ID
       `10af:1000`). This device shares the Liebert vendor ID handled by
       `belkin-hid`, but exposes everything under `UPS.PowerSummary` only (no
@@ -753,14 +1130,40 @@ https://github.com/networkupstools/nut/milestone/13
       new subdriver is used even when `productid` is set in `ups.conf`.
       Tested against a GXT5 on mains only; on-battery status transitions
       are not yet confirmed. [issue #3613, PR #3730]
-    * `ecoflow-hid` subdriver: the `battery.runtime` minutes-to-seconds
-      conversion returned a newly allocated string on every call, which the
-      driver never freed; with this quick-polled value the driver leaked
-      128 bytes per poll (about 14 MB per day at `pollinterval=1`). It now
-      uses a static buffer like the other conversion functions. [issue #3787,
-      PR #3788]
+    * `liebert-hid` subdriver (Phoenixtec, USB ID `06da:ffff`) now maps
+      `ups.realpower` to `UPS.PowerConverter.Output.ActivePower`, `ups.power`
+      to `UPS.PowerConverter.Output.ApparentPower` and `ups.realpower.nominal`
+      to `UPS.Flow.[4].ConfigActivePower`, beside the already mapped
+      `UPS.Flow.[4].ConfigApparentPower` for `ups.power.nominal` (paths that
+      `salicru-hid` and `ever-hid` already map). Units publishing them, such
+      as the PowerWalker VFI 3000, previously reported only `ups.load` - a
+      percentage of the VA rating, which at low load can be several times the
+      real power. Verified on that unit: `ups.realpower: 41`, `ups.power: 186`,
+      `ups.realpower.nominal: 2700`. [PR #3860]
+    * `belkin-hid` subdriver should now repair broken USB report descriptor data
+      for `RunTimeToEmpty` (Liebert PSA `10af:0001`). [issue #3777, PR #3877]
+    * Added the `ugreen-hid` subdriver for the Ugreen US2000 (72 W DC UPS, USB
+      ID `2b89:ffff`). The device was previously unsupported by any subdriver
+      and no `hid2nut` mapping could reach it: its live telemetry arrives
+      unprompted as 64-byte HID Input reports with report ID `0x71`, which no
+      object in its report descriptor describes. The subdriver keeps the
+      standard PDC feature-report mappings and decodes that frame for
+      `output.current`, `ups.load`, `input.voltage`, `output.voltage`,
+      `battery.current`, `battery.charger.status` and `battery.temperature`.
+      Three feature reports of this firmware are hardcoded dummies (`ups.load`
+      and `input.voltage` always report `1`; `output.voltage` is a coarse
+      integer that reads high) and its `PresentStatus` flags are never set, so
+      `LB` can never be raised from the device; with `battery.charge` live, the
+      core `ignorelb` option plus `battery.charge.low` provides it instead.
+      The frame is decoded only for the product strings the subdriver lists;
+      sibling models on the same USB ID still claim the subdriver to get the
+      standard mappings, but publish no vendor values. [issue #3779]
 
  - `snmp-ups` driver updates:
+    * The `huawei` subdriver now reports output real power and power factor
+      separately for each phase. It reports real power in watts and apparent
+      power in volt-amperes. Unavailable phase power readings are omitted.
+      [PR #3863]
     * Corrected the IETF fallback warning so it is emitted for automatic
       IETF selection rather than vendor-specific mappings. [issue #3585, PR #3767]
     * Fixed a NULL pointer dereference when setting exact outlet mappings
@@ -774,6 +1177,11 @@ https://github.com/networkupstools/nut/milestone/13
       `output.voltage.nominal` and `ups.firmware.aux` from Phoenixtec
       based UPS cards that already answer the rest of the subtree. [issue #2608,
       PR #3492]
+    * `mge` subdriver: exposed `output.realpower` (and its per-phase
+      `output.Lx.realpower` variants) and `output.realpower.nominal` from
+      the IETF UPS MIB, as published by Eaton Network-MS cards. Documented
+      `realpower.nominal` as a specification in `docs/nut-names.txt`.
+      [issue #3718]
     * Mapped `standby(8)` from XPPC output status to `OL` rather than `OFF`,
       because line-interactive devices use it for inverter standby while their
       UPS output remains online on utility power. [issue #3512, PR #3600]
@@ -794,6 +1202,9 @@ https://github.com/networkupstools/nut/milestone/13
       [issue #3302, PR #3537]
 
  - common code:
+    * Driver polling now measures intervals with a monotonic clock when
+      available, detects clock jumps and falls back to wall time if the
+      monotonic clock fails. [issue #10, PR #3708]
     * Fixed strict Clang conversion warnings. Process-name lookup now checks
       the symlink size before allocation and retains the full signed byte
       count returned when reading the link. [PR #3770]
@@ -887,6 +1298,18 @@ https://github.com/networkupstools/nut/milestone/13
         the same sequence of IDs.
 
  - NUT client libraries:
+    * `PyNUTClient`: fixed parsing of escaped descriptions and values in
+      server replies, including `GetUPSList()` and its consumers. Shared
+      parsing also handles `nutauth.conf` values, comments and included
+      filenames using NUT syntax. Authentication arguments are escaped
+      before transmission. Existing response types are preserved; single
+      quotes in configuration values are now literal. [issue #3620, PR #3629]
+    * The Perl `UPS::Nut` module now decodes quoted values and backslash
+      escapes in query/list replies and `nutauth.conf` entries, and quotes
+      authentication arguments. Single quotes in configuration are literal.
+      Command descriptions now accept the server's `CMDDESC` response. [PR #3634]
+    * Development installs now provide pkg-config files for the scanner and
+      C++ client libraries only when those libraries are built. [PR #3866]
     * Fixed strict Clang conversion warnings and isolated an OpenSSL macro
       annotation warning in the C client library. [PR #3770]
     * Introduction of `nutauth.conf` support caused some rearrangement of
@@ -1040,6 +1463,9 @@ https://github.com/networkupstools/nut/milestone/13
     * Added a `clean_exit()` handler similar to that in `upsmon`. [PR #3499]
 
  - `upsd` data server updates:
+    * Escape variable and command descriptions from `cmdvartab` when sending
+      `DESC` and `CMDDESC` responses, so embedded quotes, backslashes and
+      hashes are decoded correctly by clients. [PR #3629]
     * Validate complete numeric values and conversion ranges for `MAXAGE`,
       `TRACKINGDELAY`, `MAXCONN` and `CERTREQUEST` in `upsd.conf`, retaining
       the previous setting when conversion fails. Preserve public types
@@ -1169,6 +1595,8 @@ https://github.com/networkupstools/nut/milestone/13
       dictionary for verified terms. [PR #3699]
 
  - Recipes, CI and helper script updates not classified above:
+    * Out-of-tree USB builds now find the udev rules template in the source
+      tree and install the rules when the udev directory is detected. [PR #3865]
     * Introduced `AGENTS.md` for AI agents to help in a consistent manner with
       minimal friction. [#3608]
     * Introduced `SECURITY.md` for rules about responsible disclosure of
@@ -1193,6 +1621,12 @@ https://github.com/networkupstools/nut/milestone/13
       names not exposed with dynamic linking metadata (e.g. some Mozilla NSS
       dependencies were not previously discovered and bundled). [issue #3420,
       PRs #3429, #3432]
+    * Reduced the CodeQL matrix in GHA jobs to cover just the independently
+      different code paths with different compilers, running about 3x fewer
+      builds for a faster turnaround. Fixed CodeQL results analysis, so that
+      interleaved successes and failures in different matrix cells do not
+      cancel out. Also revised CodeQL Python check to detect and inspect
+      non-standard named script sources too (templates, etc.) [PR #3869]
     * Updated a NUT CI farm worker to FreeBSD 15 and updated the recipes and
       documentation according to problems that were found along the way. [#3453]
     * Various recipe portability fixes for AIX, NetBSD and OmniOS at least.
@@ -1295,6 +1729,19 @@ https://github.com/networkupstools/nut/milestone/13
       too old for NUT, instead of building without USB drivers. An explicit
       `--with-usb=libusb-1.0` still fails in that case.
       [issue #3781, PR #3782]
+    * Windows (MinGW/MSYS2) builds of NUT now support only libusb-1.0 for
+      USB drivers, used with the WinUSB driver. Support for libusb-0.1
+      (libusb-win32 with its `libusb0.sys` driver, or libusb-compat) was
+      removed from Windows builds: `configure --with-usb=libusb-0.1` now
+      fails there, and an auto-detected libusb-0.1 is not used. Tested
+      with `apcmicrolink` and `nut-scanner` on Windows 10.
+      [issue #1507, PR #3791]
+    * The `wdi-simple` USB driver installer for Windows now installs the
+      WinUSB driver (or libusbK, if chosen) instead of `libusb0.sys`,
+      accepts command-line options, and no longer reads past the end of
+      the generated NUT USB device table. Its build instructions were
+      updated for current libwdi.
+      [issue #1507, PR #3791]
     * Portability fixes found with OpenBSD 8.0 (`clang` 22, LibreSSL 4.4)
       and NetBSD 11.0 [PR #3816]:
       - Out-of-tree builds with BSD `make` (seen with OpenBSD `make`) no
