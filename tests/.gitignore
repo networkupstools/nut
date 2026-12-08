@@ -77,6 +77,7 @@
 /parseconf-test
 /parseconf-test.log
 /parseconf-test.trs
+/apc-mib.c
 /snmp-ups-helpers.c
 /snmp-ups.c
 /snmp-ups-setvar-test

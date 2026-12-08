@@ -1,4 +1,4 @@
-personal_ws-1.1 en 3973 utf-8
+personal_ws-1.1 en 3979 utf-8
 AAC
 AAS
 ABI
@@ -3738,6 +3738,7 @@ updateinfo
 upexia
 upower
 upquote
+upsAdvanceConfigShutoffDelay
 upsBypassCurrent
 upsBypassPower
 upsBypassVoltage
@@ -3950,6 +3951,7 @@ xsl's
 xsltproc
 xstrdup
 xu
+xupsBypassVoltage
 xxxAP
 xxxx
 xxxxAP

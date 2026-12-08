@@ -185,12 +185,88 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   The quirk (and its default by USB ID) now also applies with an explicit
   `subdriver = cypress` setting, which used to turn it off. [PR #3720]
 
+- The `snmp-ups` mappings `vertiv` (Liebert PSI5), `mge` and `cpqpower`
+  no longer expose `ups.delay.start` or `ups.delay.shutdown`. The objects
+  previously used for these settings control the UPS output. Remove
+  `ondelay` and `offdelay` from `ups.conf` for these mappings. With `mge`
+  and `cpqpower`, pass the delay in seconds to the `load.on.delay` or
+  `load.off.delay` instant command when scheduling an output change.
+  [PR #3881]
+
+- With the `snmp-ups` `cyberpower` subdriver, `shutdown.stayoff` now
+  requests a shutdown that keeps the output off when utility power returns.
+  The default `snmp-ups` shutdown sequence can reach this command if
+  `shutdown.return` fails. Check the card's shutoff delay if you use
+  stay-off. The driver's `offdelay` setting controls the separate sleep
+  delay used by `shutdown.return`. [PR #3890]
+
+- If you compensated for the `apcc` subdriver's threefold delay scaling in
+  `snmp-ups`, remove that workaround when upgrading. Use the desired
+  number of seconds for `ondelay` and `offdelay` in `ups.conf`, and in
+  scripts that set `ups.delay.start` or `ups.delay.shutdown`. Scripts that
+  read these variables now receive the delay in seconds. [PR #3882]
+
+- For APC UPSes monitored with the `snmp-ups` `apcc` mapping, update any rules
+  that used `OFF` to detect software bypass. The driver now reports `BYPASS`
+  for that state, so `upsmon` can issue its bypass notification when the
+  UPS enters software bypass. [PR #3892]
+
+- With the `snmp-ups` `eaton_pw_nm2` and `eaton_pxg_ups` mappings, `ups.power`
+  now reports the measured total apparent power in VA. Use `ups.realpower` for
+  measured total watts. Each reading requires its corresponding XUPS total.
+  If an older card only supplies watts per phase, use `output.realpower`
+  for a single-phase output or `output.L1.realpower` through
+  `output.L3.realpower` for a three-phase output. [PR #3895]
+
+- If a dashboard or alert divides Huawei `output.power.nominal` by ten for
+  a 240, 250, 280, or 300 kVA UPS with `snmp-ups`, remove that adjustment.
+  The driver now reports the correct rating in Volt-Amperes for the documented
+  INTEGER codes. A 10 kVA UPS2000 sends Gauge32 10 for this object
+  and previously appeared to have a much larger capacity. Devices that
+  send a type other than INTEGER now omit this variable. This also
+  affects larger units if their agents send a valid code as Gauge32.
+  Adjust any alerts that require a numeric rating. [PR #3896]
+
+- If you use `snmp-ups` with the `hpe_epdu` mapping on a PDU with multiple
+  phases, check monitoring rules that read `input.L1.load`. That variable
+  could previously contain a reading from L2 or L3. Use `input.L2.load` and
+  `input.L3.load` to monitor those phases. [PR #3900]
+
 - If you use `snmp-ups` with the `huawei` mapping, remove any extra factor
-  of 1000 applied to per-phase output power readings to obtain watts or
-  volt-amperes. The driver now reports those units directly. On three-phase
+  of 1000 applied to per-phase output power readings to obtain Watts or
+  Volt-Amperes. The driver now reports those units directly. On three-phase
   systems, check any dashboards or alerts that used `output.L1.realpower`
   or `output.L2.powerfactor` for phase C. Use `output.L3.realpower` and
   `output.L3.powerfactor` for that phase. [PR #3863]
+
+- With the `huawei` SNMP mapping, dashboards can now use `input.phases`
+  and `output.phases` on systems with different numbers of input and output
+  phases. Restart the driver after changing phase configuration on the UPS.
+  The driver still assumes three phases for a direction when neither
+  Huawei nor the standard UPS MIB provides its phase count. Monitoring
+  should allow for missing battery runtime, phase B and C output voltage,
+  current and load, and bypass voltage when the agent reports these
+  readings as unavailable. A measured zero is still reported. [PR #3898]
+
+- With the `snmp-ups` mappings `huawei` and `cpqpower`, a UPS that supplies
+  the standard UPS-MIB battery status can now report `OB LB` and trigger
+  the normal `upsmon` low-battery shutdown policy. [PR #3889]
+
+- With the `snmp-ups` Socomec `netvision` mapping, `input.voltage`
+  and the three-phase `input.L1-N.voltage`, `input.L2-N.voltage` and
+  `input.L3-N.voltage` now carry the present reading. A low-voltage
+  alert using these variables can clear when voltage recovers, before
+  the previous one-minute minimum would have cleared. [PR #3884]
+
+- If a dashboard or alert swaps the two outlet power readings from the
+  `snmp-ups` `raritan-px2` mapping, remove that workaround. Use the
+  `outlet.N.realpower` for Watts and `outlet.N.power` for Volt-Amperes.
+  [PR #3883]
+
+- On APC automatic transfer switches using the `apc_ats` SNMP mapping,
+  update clients that read `outlet.group.N.realpower` to actually use
+  `outlet.group.N.power` for bank apparent power in VA. Existing samples
+  from the old variable also represent VA. [PR #3902]
 
 - Deployments using `usbhid-ups` with a Minuteman UPS which reports USB ID
   `05dd:a0a0` and has `productid` set in `ups.conf` used to get the
@@ -198,6 +274,10 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   this device's voltage and frequency readings, now handles it in all
   cases, so the set of published variables changes somewhat (for example
   `input.source` is no longer reported). [issue #1852, PR #3764]
+
+- With the `snmp-ups` mapping `delta_ups`, a UPS on battery that reports low
+  or depleted capacity can now trigger the normal `upsmon` low-battery
+  shutdown policy. [PR #3888]
 
 - The `huawei-ups2000` driver fixed two serious problems that affected all
   previous NUT versions. All `huawei-ups2000` users are strongly recommended

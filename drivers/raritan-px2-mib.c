@@ -27,7 +27,7 @@
 
 #include "raritan-px2-mib.h"
 
-#define RARITAN_PX2_MIB_VERSION  "0.41"
+#define RARITAN_PX2_MIB_VERSION  "0.42"
 
 #define RARITAN_PX2_MIB_SYSOID     ".1.3.6.1.4.1.13742.6"
 #define RARITAN_PX2_OID_MODEL_NAME ".1.3.6.1.4.1.13742.6.3.2.1.1.3.1"
@@ -157,9 +157,9 @@ static snmp_info_t raritan_px2_mib[] = {
 	/* measurementsOutletSensorValue.1.%i.rmsVoltage = Gauge32: 119 */
 	snmp_info_default("outlet.%i.voltage", 0, 1, ".1.3.6.1.4.1.13742.6.5.4.3.1.4.1.%i.4", "%i", SU_OUTLET | SU_FLAG_OK, NULL),
 	/* measurementsOutletSensorValue.1.%i.activePower = Gauge32: 10 */
-	snmp_info_default("outlet.%i.power", 0, 1, ".1.3.6.1.4.1.13742.6.5.4.3.1.4.1.%i.5", "%i", SU_OUTLET | SU_FLAG_OK, NULL),
+	snmp_info_default("outlet.%i.realpower", 0, 1, ".1.3.6.1.4.1.13742.6.5.4.3.1.4.1.%i.5", "%i", SU_OUTLET | SU_FLAG_OK, NULL),
 	/* measurementsOutletSensorValue.1.%i.apparentPower = Gauge32: 122 */
-	snmp_info_default("outlet.%i.realpower", 0, 1, ".1.3.6.1.4.1.13742.6.5.4.3.1.4.1.%i.6", "%i", SU_OUTLET | SU_FLAG_OK, NULL),
+	snmp_info_default("outlet.%i.power", 0, 1, ".1.3.6.1.4.1.13742.6.5.4.3.1.4.1.%i.6", "%i", SU_OUTLET | SU_FLAG_OK, NULL),
 	/* measurementsOutletSensorValue.1.%i.powerFactor = Gauge32: 8 */
 	snmp_info_default("outlet.%i.powerfactor", 0, 1, ".1.3.6.1.4.1.13742.6.5.4.3.1.4.1.%i.7", "%i", SU_OUTLET | SU_FLAG_OK, NULL),
 	/* measurementsOutletSensorValue.1.1.activeEnergy = Gauge32: 89890 */
