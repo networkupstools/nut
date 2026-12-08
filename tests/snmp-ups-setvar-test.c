@@ -1,4 +1,4 @@
-/* snmp-ups-setvar-test.c - focused tests for SNMP outlet settings
+/* snmp-ups-setvar-test.c - focused tests for SNMP settings and commands
  *
  * Copyright (C) 2026 Network UPS Tools contributors
  *
@@ -21,6 +21,7 @@
 #include "main.h"
 #include "dstate.h"
 #include "snmp-ups.h"
+#include "apc-mib.h"
 
 static const char *expected_set_oid;
 static const char *expected_set_value;
@@ -140,6 +141,17 @@ int main(void)
 	failed += expect_result("failed exact outlet command",
 		su_instcmd("outlet.load.off", NULL), STAT_INSTCMD_FAILED);
 	failed += check_set_calls("failed exact outlet command", 1);
+
+	snmp_info = apc.snmp_info;
+	expect_set(".1.3.6.1.4.1.318.1.1.1.5.2.9.0", 't', "6000", TRUE);
+	failed += expect_result("APC start delay",
+		su_setvar("ups.delay.start", "60"), STAT_SET_HANDLED);
+	failed += check_set_calls("APC start delay", 1);
+
+	expect_set(".1.3.6.1.4.1.318.1.1.1.5.2.10.0", 't', "9000", TRUE);
+	failed += expect_result("APC shutdown delay",
+		su_setvar("ups.delay.shutdown", "90"), STAT_SET_HANDLED);
+	failed += check_set_calls("APC shutdown delay", 1);
 
 	dstate_free();
 	snmp_info = NULL;

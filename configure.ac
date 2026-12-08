@@ -211,6 +211,41 @@ NUT_ARG_ENABLE([configure-debug],
     [Request that this run of the configure script reports more details about values it discovered, primarily for developer troubleshooting],
     [no])
 
+NUT_ARG_ENABLE([configure-core-dump],
+    [Request that this run of the configure script allows or suppresses generation of core dump files for failed test programs, primarily for developer troubleshooting],
+    [no])
+AS_CASE([x"${nut_enable_configure_core_dump}"],
+    [xno],
+        [AC_MSG_NOTICE([Setting ulimit for core files from this configure script and its descendant processes to 0])
+         ulimit -c 0 || true],
+    [xyes],
+        [AC_MSG_NOTICE([Setting ulimit for core files from this configure script and its descendant processes to unlimited (or a large number)])
+         dnl Numeric values on different platforms may vary, e.g. "blocks" (512 byte) or "KiB"
+         ulimit -c unlimited \
+         || ulimit -c 131072 \
+         || true],
+    [dnl "auto" etc.
+     AS_IF([test x"${nut_enable_configure_debug}" = xyes], [
+        AC_MSG_NOTICE([Not changing ulimit for core files from this configure script and its descendant processes])
+     ])
+    ]
+)
+AS_IF([test x"${nut_enable_configure_debug}" = xyes], [
+    AS_IF([ulimit -a && test -x /bin/sleep], [
+        AC_MSG_CHECKING([if core file creation/suppression works])
+        /bin/sleep 3 &
+        PID_SLEEP=$!
+        AS_IF([test 0 -lt "${PID_SLEEP}" 2>/dev/null], [
+            sleep 1
+            kill -11 "${PID_SLEEP}"
+            AC_MSG_NOTICE([You can now check if a core file for '/bin/sleep' (PID ${PID_SLEEP}) appeared somewhere in the system?])
+        ],[
+            AC_MSG_NOTICE([Could not detect the PID for test program, can't induce a fault in it])
+        ])
+        wait
+    ])
+])
+
 dnl Further below we shuffle variants of these values possibly stripped of
 dnl warnings or with added further values. Here we save the most-original copy
 dnl so it can be passed e.g. to "make distcheck" the way the caller intended.
@@ -4823,6 +4858,13 @@ AM_CONDITIONAL(ENABLE_SHARED_PRIVATE_LIBS, test "${nut_enable_shared_private_lib
 NUT_REPORT_FEATURE([dynamically link to NUT common libraries instead of copying needed bits into each binary], [${nut_enable_shared_private_libs}], [],
 					[ENABLE_SHARED_PRIVATE_LIBS], [Define to dynamically link to NUT common libraries instead of copying needed bits into each binary])
 
+LIBNUTPRIVATE_COMMON_ALL=""
+LIBNUTPRIVATE_COMMON_CLIENT=""
+if test "${nut_enable_shared_private_libs}" = "yes"; then
+	LIBNUTPRIVATE_COMMON_ALL="-lnutprivate-${NUT_SOURCE_GITREV_SEMVER_UNDERSCORES}-common-all"
+	LIBNUTPRIVATE_COMMON_CLIENT="-lnutprivate-${NUT_SOURCE_GITREV_SEMVER_UNDERSCORES}-common-client"
+fi
+
 dnl ----------------------------------------------------------------------
 dnl checks related to MS Windows support (MingW)
 
@@ -6472,6 +6514,8 @@ AC_SUBST(NUT_SOURCE_GITREV_IS_PRERELEASE)
 AC_SUBST(NUT_SOURCE_GITREV_SEMVER)
 AC_SUBST(NUT_SOURCE_GITREV_SEMVER_COLONS)
 AC_SUBST(NUT_SOURCE_GITREV_SEMVER_UNDERSCORES)
+AC_SUBST(LIBNUTPRIVATE_COMMON_ALL)
+AC_SUBST(LIBNUTPRIVATE_COMMON_CLIENT)
 AC_SUBST(NUT_SOURCE_GITREV_NUMERIC)
 AC_SUBST(NUT_SOURCE_GITREV_NUMERIC_COLONS)
 AC_SUBST(NUT_SOURCE_GITREV_NUMERIC_UNDERSCORES)
@@ -6488,6 +6532,7 @@ AC_SUBST(LIBGIO_CFLAGS)
 AC_SUBST(LIBGIO_LIBS)
 AC_SUBST(LIBNETSNMP_CFLAGS)
 AC_SUBST(LIBNETSNMP_LIBS)
+AC_SUBST(LIBNETSNMP_LIBS_EXEC)
 AC_SUBST(LIBREGEX_LIBS)
 AC_SUBST(LIBUSB_CFLAGS)
 AC_SUBST(LIBUSB_LIBS)

@@ -31,7 +31,7 @@
 #include "eaton-pdu-marlin-helpers.h"
 #endif
 
-#define EATON_PXG_MIB_VERSION "0.105"
+#define EATON_PXG_MIB_VERSION "0.106"
 
 /* Powerware UPS newer PXGX UPS cards (BladeUPS, ...) */
 #define EATON_PXGX_SYSOID	".1.3.6.1.4.1.534.2.12"
@@ -60,6 +60,8 @@
 #define PW_OID_OUT_VOLTAGE	"1.3.6.1.4.1.534.1.4.4.1.2"	/* XUPS-MIB::xupsOutputVoltage */
 #define PW_OID_OUT_CURRENT	"1.3.6.1.4.1.534.1.4.4.1.3"	/* XUPS-MIB::xupsOutputCurrent */
 #define PW_OID_OUT_POWER	"1.3.6.1.4.1.534.1.4.4.1.4"	/* XUPS-MIB::xupsOutputWatts */
+#define PW_OID_OUT_TOTAL_WATTS	"1.3.6.1.4.1.534.1.4.9.3.0"	/* XUPS-MIB::xupsOutputTotalWatts.0 */
+#define PW_OID_OUT_TOTAL_VA	"1.3.6.1.4.1.534.1.4.9.4.0"	/* XUPS-MIB::xupsOutputTotalVA.0 */
 #define PW_OID_POWER_STATUS	"1.3.6.1.4.1.534.1.4.5.0"	/* XUPS-MIB::xupsOutputSource.0 */
 
 #define PW_OID_BY_FREQUENCY	"1.3.6.1.4.1.534.1.5.1.0"	/* XUPS-MIB::xupsBypassFrequency.0 */
@@ -395,12 +397,9 @@ static snmp_info_t eaton_pxg_mib[] = {
 		SU_FLAG_STATIC, NULL),
 	snmp_info_default("ups.load", 0, 1.0, PW_OID_OUT_LOAD, "",
 		0, NULL),
-	/* FIXME: should be removed in favor of output.power */
-	snmp_info_default("ups.power", 0, 1.0, PW_OID_OUT_POWER ".1", "",
+	snmp_info_default("ups.power", 0, 1.0, PW_OID_OUT_TOTAL_VA, "",
 		0, NULL),
-	/* Duplicate of the above entry, but pointing at the first index */
-	/* xupsOutputWatts.1.0; Value (Integer): 300 */
-	snmp_info_default("ups.power", 0, 1.0, "1.3.6.1.4.1.534.1.4.4.1.4.1.0", "",
+	snmp_info_default("ups.realpower", 0, 1.0, PW_OID_OUT_TOTAL_WATTS, "",
 		0, NULL),
 
 	snmp_info_default("ups.status", ST_FLAG_STRING, SU_INFOSIZE, PW_OID_POWER_STATUS, "OFF",
@@ -479,11 +478,10 @@ static snmp_info_t eaton_pxg_mib[] = {
 	snmp_info_default("output.current", 0, 1.0, "1.3.6.1.4.1.534.1.4.4.1.3.1.0", "",
 		SU_OUTPUT_1, NULL),
 	snmp_info_default("output.realpower", 0, 1.0, PW_OID_OUT_POWER ".1", "",
+		SU_OUTPUT_1 | SU_FLAG_UNIQUE, NULL),
+	/* Some cards use xupsOutputWatts.1.0 for the first output phase. */
+	snmp_info_default("output.realpower", 0, 1.0, PW_OID_OUT_POWER ".1.0", "",
 		SU_OUTPUT_1, NULL),
-	/* Duplicate of the above entry, but pointing at the first index */
-	/* Name/OID: xupsOutputWatts.1.0; Value (Integer): 1200 */
-	snmp_info_default("output.realpower", 0, 1.0, "1.3.6.1.4.1.534.1.4.4.1.4.1.0", "",
-		0, NULL),
 	/* Duplicate of "ups.realpower.nominal"
 	 * FIXME: map either ups or output, but not both (or have an auto-remap) */
 	snmp_info_default("output.realpower.nominal", 0, 1.0, PW_OID_CONF_POWER, "",
@@ -501,6 +499,8 @@ static snmp_info_t eaton_pxg_mib[] = {
 	snmp_info_default("output.L3.current", 0, 1.0, PW_OID_OUT_CURRENT ".3", "",
 		SU_OUTPUT_3, NULL),
 	snmp_info_default("output.L1.realpower", 0, 1.0, PW_OID_OUT_POWER ".1", "",
+		SU_OUTPUT_3 | SU_FLAG_UNIQUE, NULL),
+	snmp_info_default("output.L1.realpower", 0, 1.0, PW_OID_OUT_POWER ".1.0", "",
 		SU_OUTPUT_3, NULL),
 	snmp_info_default("output.L2.realpower", 0, 1.0, PW_OID_OUT_POWER ".2", "",
 		SU_OUTPUT_3, NULL),
