@@ -1498,6 +1498,9 @@ if __name__ == "__main__" :
     gettext.bindtextdomain( APP, DIR )
     gettext.textdomain( APP )
     _ = gettext.gettext
+    for _qt_mod in ('PyQt6.QtCore', 'PyQt5.QtCore'):
+        if _qt_mod in sys.modules:
+            sys.modules[_qt_mod].QCoreApplication.translate = staticmethod(lambda ctx, text, disambig=None, n=-1: _(text))
 
     for module in ( gettext, ) :
          module.bindtextdomain( APP, DIR )
