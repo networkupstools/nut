@@ -1409,6 +1409,9 @@ https://github.com/networkupstools/nut/milestone/13
     * Fixed both Python 2 and 3 variants to handle automatic client reconnection
       (e.g. after system suspend/resume, network interruption, or NUT server
       restart). [issue #3509, PR #3523]
+    * The Qt5 and Qt6 clients now keep retrying if the server or UPS is still
+      unavailable after the first reconnect attempt. Disconnect cancels a
+      pending retry. [issue #3912] [PR #3915]
     * Fixed wrong lookup into UI widgets which broke reconnection. [PR #3616]
     * Fixed the Python 2/GTK2 monitor to keep retrying after a failed
       reconnect until the UPS returns or the user clicks Disconnect. [PR #3917]
