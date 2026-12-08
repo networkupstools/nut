@@ -1490,8 +1490,6 @@ https://github.com/networkupstools/nut/milestone/13
       dictionary for verified terms. [PR #3699]
 
  - Recipes, CI and helper script updates not classified above:
-    * Out-of-tree USB builds now find the udev rules template in the source
-      tree and install the rules when the udev directory is detected. [PR #3865]
     * Introduced `AGENTS.md` for AI agents to help in a consistent manner with
       minimal friction. [#3608]
     * Introduced `SECURITY.md` for rules about responsible disclosure of
@@ -1512,6 +1510,8 @@ https://github.com/networkupstools/nut/milestone/13
       in this document, and support for GitHub Security Advisories (GHSA).
       [PR #3594, issue #1953]
     * Rearranged the GHA job to prepare Dist and Docs Tarballs. [PR #3460]
+    * Out-of-tree USB builds now find the udev rules template in the source
+      tree and install the rules when the udev directory is detected. [PR #3865]
     * Updated `scripts/Windows/dllldd.sh` helper script to better detect DLL
       names not exposed with dynamic linking metadata (e.g. some Mozilla NSS
       dependencies were not previously discovered and bundled). [issue #3420,
@@ -1670,6 +1670,13 @@ https://github.com/networkupstools/nut/milestone/13
       fails that test case, so the rest of NIT still runs. Each `cppnit` run
       normally takes a few seconds; one seen hanging on OpenBSD 8.0 would
       otherwise have held the CI job until its own timeout. [PR #3816]
+    * In `configure` script, added an option `--enable-configure-core-dump`
+      to actively manage the `ulimit -c` setting (as much as it is implemented
+      and permitted by the current OS) for the script itself and its descendant
+      processes. Previous lack of intrusion into this area is `auto`, but the
+      new default is `no` to try imposing a zero-sized limit for avoiding the
+      system disk space pollution (especially on long-running CI build agents)
+      by core files nobody would investigate anyway. [PR #3921]
 
 
 Release notes for NUT 2.8.5 - what's new since 2.8.4
