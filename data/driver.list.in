@@ -594,6 +594,8 @@
 "HPE"	"pdu"	"5"	"Various (SNMP mode)"	""	"snmp-ups"
 "HPE"	"pdu"	"5"	"G2 Metered & Switched PDU"	""	"snmp-ups"
 
+"Hikvision"	"ups"	"2"	"DS-UPS2000"	"USB (USB ID 0665:5161)"	"nutdrv_qx"	# https://github.com/networkupstools/nut-ddl/pull/73
+
 "Huawei"	"ups"	"4"	"UPS5000-E"	""	"snmp-ups"
 "Huawei"	"ups"	"3"	"UPS2000-G and UPS2000-A series"	"MODBUS (USB with Linux 5.12+, or Serial RS-232)"	"huawei-ups2000"	# https://github.com/networkupstools/nut/issues/1066 https://github.com/networkupstools/nut/pull/1198 https://github.com/networkupstools/nut/pull/954 https://github.com/networkupstools/nut/issues/1017
 
