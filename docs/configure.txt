@@ -785,10 +785,27 @@ tools in recent compiler generations.  The `auto` value enables the flag
 for certain compiler versions known to complain about some of our use
 cases -- even though those seem to be false positives.
 
-	--enable-configure-debug
+	--enable-configure-debug (default: no)
 
 Cause the `configure` script run to report some internal values of variables as
 it goes through making of choices, to help recipe developers troubleshoot it.
+
+	--enable-configure-core-dump (default: no)
+
+On some build systems, the failures of `conftest` programs created by the
+autoconf scripts can produce core files which consume disk space and carry
+little benefit to developers (unless they are investigating these faults).
++
+With `yes` or `no` values, try to use `ulimit -c ...` if supported by the
+platform) to set the maximum core file size to `0` (default now, as it is
+"disabled") or to `unlimited` or a large number in "blocks" or "kilobytes"
+as defined by the platform.
++
+Note that in some systems a process may not be allowed to raise a limit from
+its current value.
++
+Introduced in NUT v2.8.6, earlier versions were effectively "auto" as in not
+modifying the value inherited from the caller.
 
 	--enable-shared-private-libs (default: no)
 
