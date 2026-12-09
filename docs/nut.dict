@@ -1,4 +1,4 @@
-personal_ws-1.1 en 3981 utf-8
+personal_ws-1.1 en 3986 utf-8
 AAC
 AAS
 ABI
@@ -2025,6 +2025,7 @@ configurationProvider
 configureaz
 configureaza
 confpath
+conftest
 conn
 connectable
 const
@@ -3617,6 +3618,7 @@ telnetlib
 tempmax
 tempmin
 termios
+testgroup
 testime
 testinterval
 testtime
@@ -3739,6 +3741,7 @@ updateinfo
 upexia
 upower
 upquote
+upsAdvanceConfigShutoffDelay
 upsBypassCurrent
 upsBypassPower
 upsBypassVoltage
@@ -3822,6 +3825,7 @@ usleep
 usr
 utalk
 utf
+util
 utils
 uu
 uucp
@@ -3951,6 +3955,7 @@ xsl's
 xsltproc
 xstrdup
 xu
+xupsBypassVoltage
 xxxAP
 xxxx
 xxxxAP

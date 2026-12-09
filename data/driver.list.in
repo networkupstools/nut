@@ -303,6 +303,7 @@
 "Cyber Power Systems"	"ups"	"3"	"CP1350PFCLCD"	"USB"	"usbhid-ups"	# https://alioth-lists.debian.net/pipermail/nut-upsuser/2023-October/013441.html
 "Cyber Power Systems"	"ups"	"3"	"CP1350EPFCLCD"	"USB"	"usbhid-ups"
 "Cyber Power Systems"	"ups"	"3"	"CP1500PFCLCD"	"USB"	"usbhid-ups"	# https://www.cyberpowersystems.com/product/ups/cp1500pfclcd/ https://github.com/networkupstools/nut/issues/520
+"Cyber Power Systems"	"ups"	"3"	"CP1500PFCRM2U"	"USB"	"usbhid-ups"	# https://www.cyberpowersystems.com/product/ups/pfc-sinewave/cp1500pfcrm2u/ https://github.com/networkupstools/nut-ddl/pull/74 https://github.com/networkupstools/nut/issues/2854 ; pollinterval=10 recommended
 "Cyber Power Systems"	"ups"	"3"	"CPJ500"	"USB"	"usbhid-ups"	# https://www.cyberpower.com/jp/ja/product/sku/cpj500#downloads https://github.com/networkupstools/nut/issues/1403
 "Cyber Power Systems"	"ups"	"3"	"CP900AVR"	"USB"	"usbhid-ups"
 "Cyber Power Systems"	"ups"	"3"	"CPS685AVR"	"USB"	"usbhid-ups"
@@ -593,6 +594,8 @@
 
 "HPE"	"pdu"	"5"	"Various (SNMP mode)"	""	"snmp-ups"
 "HPE"	"pdu"	"5"	"G2 Metered & Switched PDU"	""	"snmp-ups"
+
+"Hikvision"	"ups"	"2"	"DS-UPS2000"	"USB (USB ID 0665:5161)"	"nutdrv_qx"	# https://github.com/networkupstools/nut-ddl/pull/73
 
 "Huawei"	"ups"	"4"	"UPS5000-E"	""	"snmp-ups"
 "Huawei"	"ups"	"3"	"UPS2000-G and UPS2000-A series"	"MODBUS (USB with Linux 5.12+, or Serial RS-232)"	"huawei-ups2000"	# https://github.com/networkupstools/nut/issues/1066 https://github.com/networkupstools/nut/pull/1198 https://github.com/networkupstools/nut/pull/954 https://github.com/networkupstools/nut/issues/1017

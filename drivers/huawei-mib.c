@@ -20,8 +20,9 @@
  */
 
 #include "huawei-mib.h"
+#include "ietf-mib.h"
 
-#define HUAWEI_MIB_VERSION  "0.41"
+#define HUAWEI_MIB_VERSION  "0.43"
 
 #define HUAWEI_SYSOID       ".1.3.6.1.4.1.8072.3.2.10"
 #define HUAWEI_UPSMIB       ".1.3.6.1.4.1.2011"
@@ -63,6 +64,14 @@ static info_lkp_t huawei_phase_info[] = {
 	info_lkp_sentinel
 };
 
+/* RFC 1628 reports the number of lines; the Huawei controls use an enum. */
+static info_lkp_t huawei_line_count_info[] = {
+	info_lkp_default(1, "1"),
+	info_lkp_default(2, "2"),
+	info_lkp_default(3, "3"),
+	info_lkp_sentinel
+};
+
 static info_lkp_t huawei_voltrating_info[] = {
 	info_lkp_default(1, "200"),
 	info_lkp_default(2, "208"),
@@ -97,10 +106,10 @@ static info_lkp_t huawei_pwrrating_info[] = {
 	info_lkp_default(6, "30000"),
 	info_lkp_default(7, "40000"),
 	info_lkp_default(8, "60000"),
-	info_lkp_default(9, "2400000"),
-	info_lkp_default(10, "2500000"),
-	info_lkp_default(11, "2800000"),
-	info_lkp_default(12, "3000000"),
+	info_lkp_default(9, "240000"),
+	info_lkp_default(10, "250000"),
+	info_lkp_default(11, "280000"),
+	info_lkp_default(12, "300000"),
 	info_lkp_sentinel
 };
 
@@ -165,14 +174,18 @@ static snmp_info_t huawei_mib[] = {
 
 	snmp_info_default("ups.status", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.2.101.1.1.1", NULL, SU_FLAG_OK, huawei_supplymethod_info),
 	snmp_info_default("ups.status", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.2.101.1.3.1", NULL, SU_STATUS_BATT | SU_FLAG_OK, huawei_battstate_info),
+	snmp_info_default("ups.status", ST_FLAG_STRING, SU_INFOSIZE, IETF_OID_BATTERY_STATUS, "", SU_STATUS_BATT, ietf_battery_info),
 
 	snmp_info_default("ups.test.result", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.2.1.33.1.7.3.0", "", 0, huawei_test_result_info),
 
 
 	/* Input page */
 
-	/* hwUpsCtrlInputStandard listed in MIB but not present on tested UPS5000-E */
-	snmp_info_default("input.phases", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.102.100.1.8", "3", SU_FLAG_ABSENT | SU_FLAG_OK, huawei_phase_info),
+	/* Keep the UPS5000-E default when neither source provides a topology.
+	 * More specific values read during initialization replace it. */
+	snmp_info_default("input.phases", ST_FLAG_STRING, SU_INFOSIZE, NULL, "3", SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
+	snmp_info_default("input.phases", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.2.1.33.1.3.2.0", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_line_count_info),
+	snmp_info_default("input.phases", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.102.100.1.8.1", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_phase_info),
 
 	snmp_info_default("input.L1-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.3.100.1.1.1", NULL, SU_FLAG_OK, NULL),
 	snmp_info_default("input.L2-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.3.100.1.2.1", NULL, SU_FLAG_OK, NULL),
@@ -189,24 +202,26 @@ static snmp_info_t huawei_mib[] = {
 	snmp_info_default("input.L3.powerfactor", 0, 0.01, ".1.3.6.1.4.1.2011.6.174.1.3.100.1.10.1", NULL, SU_FLAG_OK, NULL),
 
 	snmp_info_default("input.bypass.L1-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.5.100.1.1.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("input.bypass.L2-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.5.100.1.2.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("input.bypass.L3-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.5.100.1.3.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("input.bypass.L2-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.5.100.1.2.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
+	snmp_info_default("input.bypass.L3-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.5.100.1.3.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 
 	snmp_info_default("input.bypass.frequency", 0, 0.01, ".1.3.6.1.4.1.2011.6.174.1.5.100.1.4.1", NULL, SU_FLAG_OK, NULL),
 
 
 	/* Output page */
 
-	/* hwUpsCtrlOutputStandard listed in MIB but not present on tested UPS5000-E */
-	snmp_info_default("output.phases", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.102.100.1.9", "3", SU_FLAG_ABSENT | SU_FLAG_OK, huawei_phase_info),
+	/* Use the same fallback order as input.phases. */
+	snmp_info_default("output.phases", ST_FLAG_STRING, SU_INFOSIZE, NULL, "3", SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
+	snmp_info_default("output.phases", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.2.1.33.1.4.3.0", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_line_count_info),
+	snmp_info_default("output.phases", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.102.100.1.9.1", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_phase_info),
 
 	snmp_info_default("output.L1-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.1.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("output.L2-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.2.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("output.L3-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.3.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("output.L2-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.2.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
+	snmp_info_default("output.L3-N.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.3.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 
 	snmp_info_default("output.L1.current", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.4.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("output.L2.current", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.5.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("output.L3.current", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.6.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("output.L2.current", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.5.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
+	snmp_info_default("output.L3.current", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.6.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 
 	snmp_info_default("output.frequency", 0, 0.01, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.7.1", NULL, SU_FLAG_OK, NULL),
 
@@ -230,12 +245,12 @@ static snmp_info_t huawei_mib[] = {
 	snmp_info_default("output.L3.power", 0, 100, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.13.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, huawei_output_power_info),
 
 	snmp_info_default("output.L1.power.percent", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.14.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("output.L2.power.percent", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.15.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("output.L3.power.percent", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.16.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("output.L2.power.percent", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.15.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
+	snmp_info_default("output.L3.power.percent", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.16.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 
 	snmp_info_default("output.voltage.nominal", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.17.1", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_voltrating_info),
 	snmp_info_default("output.frequency.nominal", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.18.1", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_freqrating_info),
-	snmp_info_default("output.power.nominal", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.2011.6.174.1.2.100.1.6.1", NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_pwrrating_info),
+	snmp_info_default("output.power.nominal", ST_FLAG_STRING, SU_INFOSIZE, HUAWEI_OID_POWER_RATING, NULL, SU_FLAG_STATIC | SU_FLAG_OK, huawei_pwrrating_info),
 
 	snmp_info_default("output.L1.powerfactor", 0, 0.01, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.19.1", NULL, SU_FLAG_OK, NULL),
 	snmp_info_default("output.L2.powerfactor", 0, 0.01, ".1.3.6.1.4.1.2011.6.174.1.4.100.1.20.1", NULL, SU_FLAG_OK, NULL),
@@ -247,7 +262,7 @@ static snmp_info_t huawei_mib[] = {
 	snmp_info_default("battery.voltage", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.6.100.1.1.1", NULL, SU_FLAG_OK, NULL),
 	snmp_info_default("battery.current", 0, 0.1, ".1.3.6.1.4.1.2011.6.174.1.6.100.1.2.1", NULL, SU_FLAG_OK, NULL),
 	snmp_info_default("battery.charge", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.6.100.1.3.1", NULL, SU_FLAG_OK, NULL),
-	snmp_info_default("battery.runtime", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.6.100.1.4.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("battery.runtime", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.6.100.1.4.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, NULL),
 
 #if WITH_UNMAPPED_DATA_POINTS
 	snmp_info_default("unmapped.hwUpsBattTest", 0, 1, ".1.3.6.1.4.1.2011.6.174.1.103.101.1.6.1", NULL, SU_FLAG_OK, NULL),

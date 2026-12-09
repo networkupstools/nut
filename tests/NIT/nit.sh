@@ -137,21 +137,21 @@ shouldDebug() {
 
 log_debug() {
     if shouldDebug ; then
-        echo "`TZ=UTC LANG=C date` [DEBUG] $@" >&2
+        echo "`TZ=UTC LANG=C date` [DEBUG] $*" >&2
     fi
     return 0
 }
 
 log_info() {
-    echo "`TZ=UTC LANG=C date` [INFO] $@" >&2
+    echo "`TZ=UTC LANG=C date` [INFO] $*" >&2
 }
 
 log_warn() {
-    echo "`TZ=UTC LANG=C date` [WARNING] $@" >&2
+    echo "`TZ=UTC LANG=C date` [WARNING] $*" >&2
 }
 
 log_error() {
-    echo "`TZ=UTC LANG=C date` [ERROR] $@" >&2
+    echo "`TZ=UTC LANG=C date` [ERROR] $*" >&2
 }
 
 report_NUT_PORT() {
@@ -237,7 +237,8 @@ isBusy_NUT_PORT() {
 die() {
     # NOTE: the `] Error` combo seems redundant but helps troubleshoot
     #  via `make`-oriented build logs faster
-    echo "`TZ=UTC LANG=C date` [FATAL] Error: $@" >&2
+    DIE_EXITCODE="$?"
+    echo "`TZ=UTC LANG=C date` [FATAL:$DIE_EXITCODE] Error: $*" >&2
     exit 1
 }
 
@@ -245,7 +246,8 @@ croak() {
     # A version of die() for not-really-fatal cases (e.g. sub-shelled
     # certificate checks) which do not irritate Jenkins warnings plugin.
     # This does exit() so should not be called in main script context.
-    echo "`TZ=UTC LANG=C date` [GRAVE PROBLEM] $@" >&2
+    DIE_EXITCODE="$?"
+    echo "`TZ=UTC LANG=C date` [GRAVE PROBLEM:$DIE_EXITCODE] $*" >&2
     exit 1
 }
 
@@ -266,7 +268,7 @@ execcmd() {
     # Do not "fix" this method to round parentheses, because the way
     # this is works just right for remembering CHILDPID="$!" and later
     # killing off the daemons.
-    log_debug "execcmd: asked for: $@"
+    log_debug "execcmd: asked for: $*"
     CMDPROG=""
     case "$1" in
         upsc|*/upsc|upsc"${EXEEXT-}"|*/upsc"${EXEEXT-}")
@@ -314,7 +316,7 @@ execcmd() {
         fi
     fi
 
-    log_debug "execcmd: running:   ${EXECWRAP} ${CMDPROG} $@"
+    log_debug "execcmd: running:   ${EXECWRAP} ${CMDPROG} $*"
     exec $EXECWRAP "${CMDPROG}" "$@"
 }
 
@@ -481,7 +483,7 @@ else
 fi
 
 log_info "Locating NUT programs to test:"
-for PROG in upsd upsc dummy-ups upsdrvctl upsmon upslog upssched ; do
+for PROG in upsd upsc upscmd dummy-ups upsdrvctl upsmon upslog upssched ; do
     (command -v ${PROG}) || (command -v ${PROG}${EXEEXT-}) || die "Useless setup: ${PROG} not found in PATH: ${PATH}"
 done
 
@@ -945,6 +947,30 @@ TESTCERT_PATH_CLIENT="${TESTCERT_PATH_BASE}${TESTCERT_PATH_SEP}upsmon"
 TESTCERT_VALIDITY_DAYS=7305
 TESTCERT_VALIDITY_MONTHS=240
 
+certutil_nostdin() {
+    # Occasionally certutil segfaults (at least on OpenBSD 6.5), but not often,
+    # causing an exit code of 139 (128 + 11, where 11 = SIGSEGV). We wrap it in
+    # a retry-once method here, which makes sense only for calls where we did
+    # not pass any `stdin` to `certutil` program (e.g. "interactive" answers).
+    CERTUTIL_RES=0
+    certutil "$@" || CERTUTIL_RES=$?
+    case "$CERTUTIL_RES" in
+        0) return 0 ;;
+        139) log_warn "certutil segfaulted, we will wait and retry once"
+            sleep 1
+            CERTUTIL_RES=0
+            certutil "$@" || CERTUTIL_RES=$?
+            ;;
+    esac
+
+    case "$CERTUTIL_RES" in
+        0) ;;
+        *) log_error "certutil returned with error: $CERTUTIL_RES" ;;
+    esac
+
+    return $CERTUTIL_RES
+}
+
 discover_somehash_filter() {
     # First, constrain hash string lengths for shorter logs and path lookups.
     # KEEP IN SYNC WITH ci_build.sh SCRIPT!
@@ -1030,7 +1056,7 @@ check_NIT_certs_NSS() {
     #   SEC_ERROR_LEGACY_DATABASE: The certificate/key database is in an old, unsupported format
 
     # TBD: Consider `-P "$3"` prefix eventually
-    OUT="`certutil -d \"$2\" -L 2>&1 && certutil -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
+    OUT="`certutil_nostdin -d \"$2\" -L 2>&1 && certutil_nostdin -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
     if [ "$?" != 0 ] ; then
         RECREATE_NSSDB=false
         if echo "$OUT" | ${EGREP} 'SEC_ERROR_LEGACY_DATABASE' >/dev/null \
@@ -1104,14 +1130,14 @@ check_NIT_certs_NSS() {
                 die "Can not recreate NSS DB from PEM files: code transplant needed, but is incomplete."
             fi
 
-            certutil -N -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
+            certutil_nostdin -N -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
             || die_or_croak "Could not init NSS $1 database in $2"
             echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> "${2}${TESTCERT_PATH_SEP}.creator"
 
             case "$1" in
                 Server|Client)
                     # Import the CA certificate, so users of this DB trust it:
-                    certutil -A -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
+                    certutil_nostdin -A -d "${2}" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
                         -n "${TESTCERT_ROOTCA_NAME}" \
                         -t "TC,," \
                         -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1131,12 +1157,12 @@ check_NIT_certs_NSS() {
 
             case "$1" in
                 CA) # Trust it as a CA in NSS DB in the CA directory
-                    certutil -M -d "${2}" -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
+                    certutil_nostdin -M -d "${2}" -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f "${2}${TESTCERT_PATH_SEP}.pwfile" \
                     || die_or_croak "Could not set trust on imported NSS CA"
                     ;;
             esac
 
-            certutil -d "$2" -L || \
+            certutil_nostdin -d "$2" -L || \
             die_or_croak "Could not parse NSS ${1} DB files in $2 after attempted re-import"
         else
             log_info "$OUT"
@@ -1145,7 +1171,7 @@ check_NIT_certs_NSS() {
     fi
 
     # List private keys (make sure passphrases are usable vs. DB format after all the hassle above):
-    OUT="`certutil -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
+    OUT="`certutil_nostdin -d \"$2\" -f \"${2}${TESTCERT_PATH_SEP}.pwfile\" -K 2>&1`"
     if [ "$?" = 0 ] ; then
         log_info "Known passphrase is usable for NSS ${1} DB files in $2"
     else
@@ -1452,7 +1478,7 @@ case "${WITH_SSL_CLIENT}${WITH_SSL_SERVER}" in
                         } || date > .random
 
                         # Create the certificate database:
-                        certutil -N -d . -f .pwfile \
+                        certutil_nostdin -N -d . -f .pwfile \
                         || die_or_croak "Could not init NSS CA database in `pwd`"
                         echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
@@ -1504,7 +1530,7 @@ case "${WITH_SSL_CLIENT}${WITH_SSL_SERVER}" in
                         fi || die_or_croak "Could not generate NSS CA certificate ($?)"
 
                         # Extract the CA certificate to be able to use or import it later:
-                        certutil -L -d . -f .pwfile -n "${TESTCERT_ROOTCA_NAME}" -a -o rootca.pem \
+                        certutil_nostdin -L -d . -f .pwfile -n "${TESTCERT_ROOTCA_NAME}" -a -o rootca.pem \
                         || die_or_croak "Could not extract the NSS CA certificate to PEM"
 
                         if command -v pk12util >/dev/null 2>&1 \
@@ -1595,7 +1621,7 @@ EOF
                         ; then
                             log_info "SSL: Populating NSS CA database from existing PEM files..."
                             # Create the certificate database:
-                            certutil -N -d . -f .pwfile \
+                            certutil_nostdin -N -d . -f .pwfile \
                             || die_or_croak "Could not init NSS CA database from PEM in `pwd`"
                             echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
@@ -1623,7 +1649,7 @@ EOF
                             || die_or_croak "Could not import CA PKCS#12 to NSS"
 
                             # Trust it
-                            certutil -M -d . -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f .pwfile \
+                            certutil_nostdin -M -d . -n "${TESTCERT_ROOTCA_NAME}" -t "CT,C,C" -f .pwfile \
                             || die_or_croak "Could not set trust on imported NSS CA"
 
                             check_NIT_certs_NSS "CA" "${TESTCERT_PATH_ROOTCA}"
@@ -1683,12 +1709,12 @@ EOF
                 case "${WITH_SSL_SERVER}" in
                     NSS)
                         # Create the certificate database:
-                        certutil -N -d . -f .pwfile \
+                        certutil_nostdin -N -d . -f .pwfile \
                         || die_or_croak "Could not init NSS Server database in `pwd`"
                         echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                         # Import the CA certificate, so users of this DB trust it:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_ROOTCA_NAME}" \
                             -t "CT,C,C" \
                             -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1696,7 +1722,7 @@ EOF
 
                         # Create a server certificate request:
                         # NOTE: IRL Each run should have a separate random seed; for tests we cut a few corners!
-                        certutil -R -d . -f .pwfile \
+                        certutil_nostdin -R -d . -f .pwfile \
                             -s "CN=${TESTCERT_SERVER_NAME},OU=Test,O=NIT,ST=StateOfChaos,C=US" \
                             -a -o server.req \
                             -z "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}".random \
@@ -1757,7 +1783,7 @@ EOF
                         fi || die_or_croak "Could not sign a NSS Server certificate request with the NSS CA database ($?)"
 
                         # Import the signed certificate into server database:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_SERVER_NAME}" \
                             -a -i server.crt -t "u,u,u" \
                         || die_or_croak "Could not import the signed NSS Server certificate into server database"
@@ -1881,12 +1907,12 @@ EOF
                             if command -v certutil >/dev/null 2>&1 ; then
                                 log_info "SSL: Populating NSS Server database from existing PEM files..."
                                 # Create the certificate database:
-                                certutil -N -d . -f .pwfile \
+                                certutil_nostdin -N -d . -f .pwfile \
                                 || die_or_croak "Could not init NSS Server database from PEM in `pwd`"
                                 echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                                 # Import the CA certificate, so users of this DB trust it:
-                                certutil -A -d . -f .pwfile \
+                                certutil_nostdin -A -d . -f .pwfile \
                                     -n "${TESTCERT_ROOTCA_NAME}" \
                                     -t "CT,C,C" \
                                     -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1943,12 +1969,12 @@ EOF
                 case "${WITH_SSL_CLIENT}" in
                     NSS)
                         # Create the certificate database of client key+cert store:
-                        certutil -N -d . -f .pwfile \
+                        certutil_nostdin -N -d . -f .pwfile \
                         || die_or_croak "Could not init NSS Client database in `pwd`"
                         echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                         # Import the CA certificate, so users of this DB trust it:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_ROOTCA_NAME}" \
                             -t "TC,," \
                             -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
@@ -1961,7 +1987,7 @@ EOF
                         #  certutil: could not decode certificate: SEC_ERROR_REUSED_ISSUER_AND_SERIAL:
                         #    You are attempting to import a cert with the same issuer/serial
                         #    as an existing cert, but that is not the same cert.
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_SERVER_NAME}" \
                             -a -i "${TESTCERT_PATH_SERVER}${TESTCERT_PATH_SEP}server.crt" \
                             -t ",," \
@@ -1969,7 +1995,7 @@ EOF
 
                         # Create a client certificate request:
                         # NOTE: IRL Each run should have a separate random seed; for tests we cut a few corners!
-                        certutil -R -d . -f .pwfile \
+                        certutil_nostdin -R -d . -f .pwfile \
                             -s "CN=${TESTCERT_CLIENT_NAME},OU=Test,O=NIT,ST=StateOfChaos,C=US" \
                             -a -o client.req \
                             -z "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}".random \
@@ -2025,7 +2051,7 @@ EOF
                         fi || die_or_croak "Could not sign a NSS Client certificate request with the NSS CA database ($?)"
 
                         # Import the signed certificate into client database:
-                        certutil -A -d . -f .pwfile \
+                        certutil_nostdin -A -d . -f .pwfile \
                             -n "${TESTCERT_CLIENT_NAME}" \
                             -a -i client.crt -t ",," \
                         || die_or_croak "Could not import the signed NSS Client certificate into client database"
@@ -2187,19 +2213,19 @@ EOF
                             if command -v certutil >/dev/null 2>&1 ; then
                                 log_info "SSL: Populating NSS Client database from existing PEM files..."
                                 # Create the certificate database:
-                                certutil -N -d . -f .pwfile \
+                                certutil_nostdin -N -d . -f .pwfile \
                                 || die_or_croak "Could not init NSS Client database from PEM in `pwd`"
                                 echo "`LANG=C TZ=UTC date -u`: nss: certutil -N: `hostname`" >> ".creator"
 
                                 # Import the CA certificate, so users of this DB trust it:
-                                certutil -A -d . -f .pwfile \
+                                certutil_nostdin -A -d . -f .pwfile \
                                     -n "${TESTCERT_ROOTCA_NAME}" \
                                     -t "TC,," \
                                     -a -i "${TESTCERT_PATH_ROOTCA}${TESTCERT_PATH_SEP}"rootca.pem \
                                 || die_or_croak "Could not import the CA certificate to NSS Client database"
 
                                 # Import server cert into client database so we can trust it (CERTHOST directive):
-                                certutil -A -d . -f .pwfile \
+                                certutil_nostdin -A -d . -f .pwfile \
                                     -n "${TESTCERT_SERVER_NAME}" \
                                     -a -i "${TESTCERT_PATH_SERVER}${TESTCERT_PATH_SEP}server.crt" \
                                     -t ",," \
@@ -2457,7 +2483,28 @@ TESTPASS_TESTER='pass words'
 TESTPASS_UPSMON_PRIMARY='P@ssW0rdAdm'
 TESTPASS_UPSMON_SECONDARY='P@ssW0rd'
 
+# Passwords with characters that the parser of upsd (used for both config files
+# and client requests) treats specially: hash (starts a comment), white space
+# and an unquoted equals sign (separate words), backslash and double quote
+# (escaping and quoting),
+# alone and combined. They are stored as plain text here, the way a client
+# is given them, and escaped as needed for upsd.users below.
+TESTPASS_SPECIAL_HASH='ab#cd'
+TESTPASS_SPECIAL_SPACE='some pass  words'
+TESTPASS_SPECIAL_BACKSLASH='back\slash'
+TESTPASS_SPECIAL_QUOTES='"quoted"'
+TESTPASS_SPECIAL_COMBINED='a#b c"d\e'
+TESTPASS_SPECIAL_EQUALS='abc=def'
+TESTPASS_SPECIAL_EMPTY=''
+
+nit_conf_escape() {
+    # Escape a plain text value to place it in double quotes in a config file
+    printf '%s' "$1" | sed 's/[#"\\]/\\&/g'
+}
+
 generatecfg_upsdusers_trivial() {
+    # NOTE: Unlike shell variable expansions, here-doc does not need escaping
+    #  the double-quotes inside backtick context (and it hurts if we try).
     cat > "$NUT_CONFPATH/upsd.users" << EOF
 [admin]
     password = $TESTPASS_ADMIN
@@ -2488,6 +2535,34 @@ generatecfg_upsdusers_trivial() {
 [dummy-user]
     password = "${TESTPASS_UPSMON_SECONDARY}"
     upsmon secondary
+
+[special-hash]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_HASH}"`"
+    instcmds = load.off
+
+[special-space]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_SPACE}"`"
+    instcmds = load.off
+
+[special-backslash]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_BACKSLASH}"`"
+    instcmds = load.off
+
+[special-quotes]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_QUOTES}"`"
+    instcmds = load.off
+
+[special-combined]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_COMBINED}"`"
+    instcmds = load.off
+
+[special-equals]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_EQUALS}"`"
+    instcmds = load.off
+
+[special-empty]
+    password = "`nit_conf_escape "${TESTPASS_SPECIAL_EMPTY}"`"
+    instcmds = load.off
 EOF
     [ $? = 0 ] || die "Failed to populate temporary FS structure for the NIT: upsd.users"
 
@@ -2839,12 +2914,12 @@ EOF
       cat << EOF
     # Default credentials for access to this server
     USERNAME = reader
-    PASS = "$TESTPASS_READER"
+    PASS = "${TESTPASS_READER}"
 
 [admin@:${NUT_PORT}]
     # Empty host should resolve to "localhost"
     # Unquoted password, no special characters here:
-    PASS = $TESTPASS_ADMIN
+    PASS = ${TESTPASS_ADMIN}
 
 [tester@localhost:${NUT_PORT}]
 	password = "${TESTPASS_TESTER}"
@@ -4949,12 +5024,317 @@ sandbox_start_upsmon_master() {
 
 ####################################
 
+check_upscmd_credential() {
+    # Usage: check_upscmd_credential USER PASSWORD EXPECTED DESCRIPTION
+    # Runs the "load.off" instant command, which dummy-ups supports: upsd
+    # checks the login only after it knows the command, so the request
+    # succeeds only if upsd received exactly the credentials we passed.
+    # EXPECTED is one of:
+    #   accepted - upsd accepted the request
+    #   denied   - upsd refused the login (wrong credentials)
+    #   refused  - the client refused to send credentials it can not encode
+    runcmd upscmd -u "$1" -p "$2" dummy@localhost:$NUT_PORT load.off
+    TCC_RES=$?
+
+    # Note: upscmd reports the "OK" reply on stderr (which may also have
+    # other messages, e.g. about SSL), so look for it as a line of its own
+    case "$3" in
+        accepted)
+            [ "$TCC_RES" = 0 ] && echo "$CMDERR" | tr -d '\r' | ${GREP} -x 'OK' >/dev/null
+            ;;
+        denied)
+            [ "$TCC_RES" != 0 ] && echo "$CMDERR" | ${GREP} 'ACCESS-DENIED' >/dev/null
+            ;;
+        refused)
+            [ "$TCC_RES" != 0 ] \
+            && echo "$CMDERR" | ${GREP} 'too long to be encoded' >/dev/null \
+            && echo "$CMDERR" | ${GREP} 'Authentication failed' >/dev/null
+            ;;
+        *)  false ;;
+    esac
+    TCC_GOOD=$?
+
+    if [ "$TCC_GOOD" = 0 ] ; then
+        PASSED="`expr $PASSED + 1`"
+        log_info "[testcase_sandbox_upscmd_credentials] PASSED: $4"
+    else
+        log_error "[testcase_sandbox_upscmd_credentials] FAILED: $4 (expected: $3, exit code: $TCC_RES, stdout: '$CMDOUT', stderr: '$CMDERR')"
+        FAILED="`expr $FAILED + 1`"
+        FAILED_FUNCS="$FAILED_FUNCS testcase_sandbox_upscmd_credentials"
+    fi
+}
+
+testcase_sandbox_upscmd_credentials() {
+    # The client library must encode the username and password it sends
+    # to upsd, so that characters special for its parser arrive intact
+    log_separator
+    log_info "[testcase_sandbox_upscmd_credentials] Authenticate with special characters in passwords"
+
+    NUT_QUIET_OK_NOTRACKING=true
+    export NUT_QUIET_OK_NOTRACKING
+
+    check_upscmd_credential admin "${TESTPASS_ADMIN}" accepted "ordinary password"
+    check_upscmd_credential special-hash "${TESTPASS_SPECIAL_HASH}" accepted "password with a hash"
+    check_upscmd_credential special-space "${TESTPASS_SPECIAL_SPACE}" accepted "password with white space"
+    check_upscmd_credential special-backslash "${TESTPASS_SPECIAL_BACKSLASH}" accepted "password with a backslash"
+    check_upscmd_credential special-quotes "${TESTPASS_SPECIAL_QUOTES}" accepted "password with double quotes"
+    check_upscmd_credential special-combined "${TESTPASS_SPECIAL_COMBINED}" accepted "password with a combination of special characters"
+    check_upscmd_credential special-equals "${TESTPASS_SPECIAL_EQUALS}" accepted "password with an equals sign"
+    check_upscmd_credential special-equals "${TESTPASS_SPECIAL_EQUALS}x" denied "wrong password with an equals sign is still refused by upsd"
+    check_upscmd_credential special-empty "${TESTPASS_SPECIAL_EMPTY}" accepted "empty password"
+    check_upscmd_credential admin "${TESTPASS_SPECIAL_EMPTY}" denied "empty password is refused by upsd for a user who has a password"
+    check_upscmd_credential special-hash "${TESTPASS_SPECIAL_HASH}x" denied "wrong password is still refused by upsd"
+    check_upscmd_credential special-combined "${TESTPASS_SPECIAL_HASH}" denied "password of another user is still refused by upsd"
+
+    # Each hash is escaped by two characters, so this does not fit the
+    # client's buffer after encoding and must not be sent truncated
+    TESTPASS_TOOLONG="`printf '%300s' '' | tr ' ' '#'`"
+    check_upscmd_credential special-hash "${TESTPASS_TOOLONG}" refused "password too long once encoded is refused by the client"
+
+    unset NUT_QUIET_OK_NOTRACKING
+}
+
+# Re-sign an existing NIT request: share its key, name, CA and request
+# extensions across all date variants, and vary only the validity interval.
+# Do not put these short-lived variants into the persistent certificate
+# cache, so they do not confuse (much-)later runs of the test script.
+# Requires both `openssl` and `certutil` tools.
+prepare_NIT_cert_validity() (
+    # This method runs as a sub-shell, so we `exit` on any errors
+    CERT_ROLE="$1"
+    CERT_SOURCE="$2"
+    CERT_BACKEND="$3"
+    CERT_NAME="$4"
+    CERT_VARIANT="$5"
+
+    CERT_DEST="${CERT_SOURCE}-${CERT_VARIANT}"
+    CERT_YEAR="`date -u +%Y`" || exit
+    case "$CERT_VARIANT" in
+        valid) CERT_START="`expr \"$CERT_YEAR\" - 1`0101000000Z"
+            CERT_END="`expr \"$CERT_YEAR\" + 2`0101000000Z" ;;
+        expired) CERT_START=20000101000000Z; CERT_END=20010101000000Z ;;
+        future) CERT_START="`expr \"$CERT_YEAR\" + 2`0101000000Z"
+            CERT_END="`expr \"$CERT_YEAR\" + 3`0101000000Z" ;;
+        *) exit 1 ;;
+    esac
+
+    mkdir -p "$CERT_DEST" || exit
+    cp -pr "$CERT_SOURCE"/. "$CERT_DEST"/ || exit
+    : > "$CERT_DEST/index"
+    case "$CERT_ROLE" in
+        server) echo 10 > "$CERT_DEST/serial" ;;
+        client) echo 20 > "$CERT_DEST/serial" ;;
+    esac
+    cat > "$CERT_DEST/ca.conf" << EOF
+[ ca ]
+default_ca = nit
+[ nit ]
+database = $CERT_DEST/index
+serial = $CERT_DEST/serial
+new_certs_dir = $CERT_DEST
+certificate = $TESTCERT_PATH_ROOTCA/rootca.pem
+private_key = $TESTCERT_PATH_ROOTCA/rootca.key
+default_md = sha256
+policy = nit_policy
+copy_extensions = copy
+[ nit_policy ]
+commonName = supplied
+countryName = optional
+stateOrProvinceName = optional
+organizationName = optional
+organizationalUnitName = optional
+EOF
+    set --
+    # Cached requests may have been made by the other TLS backend.
+    # Use the extension file when present; otherwise copy request extensions.
+    if [ -s "$CERT_SOURCE/$CERT_ROLE.v3.ext" ] ; then
+        set -- -extfile "$CERT_SOURCE/$CERT_ROLE.v3.ext"
+    fi
+    openssl ca -batch -notext -preserveDN -config "$CERT_DEST/ca.conf" \
+        -passin "file:$TESTCERT_PATH_ROOTCA/.pwfile" \
+        -in "$CERT_SOURCE/$CERT_ROLE.req" -out "$CERT_DEST/$CERT_ROLE.crt" \
+        -startdate "$CERT_START" -enddate "$CERT_END" "$@" || exit
+    openssl x509 -in "$CERT_DEST/$CERT_ROLE.crt" -noout -dates -subject || exit
+    case "$CERT_BACKEND" in
+        OpenSSL)
+            case "$CERT_ROLE" in
+                server) CERT_PEM=upsd.pem ;;
+                client) CERT_PEM=upsmon.pem ;;
+            esac
+            cat "$CERT_DEST/$CERT_ROLE.crt" "$TESTCERT_PATH_ROOTCA/rootca.pem" \
+                "$CERT_SOURCE/$CERT_ROLE.key" > "$CERT_DEST/$CERT_PEM" || exit
+            ;;
+        NSS)
+            certutil_nostdin -D -d "$CERT_DEST" -f "$CERT_DEST/.pwfile" -n "$CERT_NAME" || exit
+            certutil_nostdin -A -d "$CERT_DEST" -f "$CERT_DEST/.pwfile" \
+                -n "$CERT_NAME" -t ',,' -a -i "$CERT_DEST/$CERT_ROLE.crt" || exit
+            certutil_nostdin -L -d "$CERT_DEST" -n "$CERT_NAME" -a \
+                | openssl x509 -noout -dates -serial -subject || exit
+            ;;
+    esac
+)
+
+testgroup_sandbox_certificate_validity() {
+    if [ "$WITH_SSL_CLIENT" = none ] || [ "$WITH_SSL_SERVER" = none ] ; then
+        log_info "SKIPPING certificate validity tests: need TLS on both endpoints"
+        SKIPPED="`expr $SKIPPED + 1`"
+        SKIPPED_FUNCS="$SKIPPED_FUNCS testgroup_sandbox_certificate_validity"
+        return
+    fi
+    if ! command -v openssl >/dev/null 2>&1 \
+    || [ ! -s "$TESTCERT_PATH_ROOTCA/rootca.key" ] \
+    || [ ! -s "$TESTCERT_PATH_SERVER/server.req" ] \
+    || { [ x"$WITH_SSL_SERVER_CLIVAL" = xtrue ] && [ ! -s "$TESTCERT_PATH_CLIENT/client.req" ]; } ; then
+        case "$WITH_SSL_TESTS" in
+            required|require|required-conditional|require-conditional)
+                die "Certificate validity tests require TLS, openssl and the NIT CA private key" ;;
+        esac
+        log_info "SKIPPING certificate validity tests: need TLS and OpenSSL signing material"
+        SKIPPED="`expr $SKIPPED + 1`"
+        SKIPPED_FUNCS="$SKIPPED_FUNCS testgroup_sandbox_certificate_validity"
+        return
+    fi
+
+    stop_daemons
+    generatecfg_ups_trivial
+    generatecfg_upsdusers_trivial
+    VALIDITY_SERVER="$TESTCERT_PATH_SERVER"
+    VALIDITY_CLIENT="$TESTCERT_PATH_CLIENT"
+    for VALIDITY_VARIANT in valid expired future ; do
+        prepare_NIT_cert_validity server "$VALIDITY_SERVER" "$WITH_SSL_SERVER" \
+            "$TESTCERT_SERVER_NAME" "$VALIDITY_VARIANT" \
+            || die "Could not prepare server validity fixture"
+        if [ x"$WITH_SSL_SERVER_CLIVAL" = xtrue ] ; then
+            prepare_NIT_cert_validity client "$VALIDITY_CLIENT" "$WITH_SSL_CLIENT" \
+                "$TESTCERT_CLIENT_NAME" "$VALIDITY_VARIANT" \
+                || die "Could not prepare client validity fixture"
+        fi
+    done
+
+    # No driver is needed to list the configured UPSes.
+    # Each invocation is a new process and cannot reuse a TLS session.
+    generatecfg_upsd_nodev
+    TESTCERT_PATH_SERVER="${VALIDITY_SERVER}-valid"
+    TESTCERT_PATH_CLIENT="$VALIDITY_CLIENT"
+    generatecfg_upsd_add_SSL
+    generatecfg_nutauth
+    NUT_DEBUG_LEVEL_UPSD=5 upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
+        || die "Could not start validity test server"
+    runcmd upsc -DDDDD -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" \
+        || die "Valid certificate control failed"
+    [ -z "$CMDOUT" ] && echo "$CMDERR" | ${GREP} \
+        "Certificate verification (by client) is enabled, and apparently succeeded" >/dev/null \
+        || die "Valid certificate control did not verify the server"
+    log_info "PASSED certificate-validity server valid"
+    PASSED="`expr $PASSED + 1`"
+
+    if [ x"$WITH_SSL_SERVER_CLIVAL" = xtrue ] ; then
+        # A trust-only NSS database prevents automatic client-cert selection.
+        if [ x"$WITH_SSL_CLIENT" = xNSS ] ; then
+            mkdir -p "${VALIDITY_CLIENT}-no-cert" || die "Could not prepare trust-only database"
+            certutil_nostdin -N -d "${VALIDITY_CLIENT}-no-cert" -f "$VALIDITY_CLIENT/.pwfile" \
+                && certutil_nostdin -A -d "${VALIDITY_CLIENT}-no-cert" -f "$VALIDITY_CLIENT/.pwfile" \
+                    -n "$TESTCERT_ROOTCA_NAME" -t 'CT,C,C' -a \
+                    -i "$TESTCERT_PATH_ROOTCA/rootca.pem" \
+                || die "Could not initialise trust-only database"
+        fi
+        sed -e '/^CERTFILE =/d' -e '/^CERTIDENT_/d' \
+            -e "s|^CERTPATH = .*|CERTPATH = \"${VALIDITY_CLIENT}-no-cert\"|" \
+            "$NUT_AUTHCONF_FILE" > "$NUT_CONFPATH/no-client-cert.conf" \
+            || die "Could not prepare missing-client-certificate control"
+
+        # OpenSSL still needs its CA directory, rather than the NSS-only DB.
+        if [ x"$WITH_SSL_CLIENT" = xOpenSSL ] ; then
+            sed "s|^CERTPATH = .*|CERTPATH = \"$TESTCERT_PATH_ROOTCA\"|" \
+                "$NUT_CONFPATH/no-client-cert.conf" > "$NUT_CONFPATH/no-client-cert.conf.tmp" \
+                && mv "$NUT_CONFPATH/no-client-cert.conf.tmp" "$NUT_CONFPATH/no-client-cert.conf" \
+                || die "Could not set missing-client-certificate trust path"
+        fi
+
+        runcmd upsc -DDDDD -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT"
+        if [ "$CMDRES" != 0 ] && ${EGREP} \
+            "(peer did not return a certificate|SSL_ERROR_NO_CERTIFICATE)" \
+            "$NUT_STATEPATH/validity-server.log" >/dev/null \
+        ; then
+            log_info "PASSED certificate-validity missing-client-certificate"
+            PASSED="`expr $PASSED + 1`"
+        else
+            log_error "FAILED certificate-validity missing-client-certificate"
+            FAILED="`expr $FAILED + 1`"
+            FAILED_FUNCS="$FAILED_FUNCS certificate-validity-missing-client-certificate"
+        fi
+        cat "$NUT_STATEPATH/validity-server.log"
+    fi
+
+    for VALIDITY_ROLE in server client ; do
+        if [ "$VALIDITY_ROLE" = client ] && [ x"$WITH_SSL_SERVER_CLIVAL" != xtrue ] ; then
+            log_info "SKIPPING client certificate validity: server does not enforce client verification"
+            SKIPPED="`expr $SKIPPED + 1`"
+            SKIPPED_FUNCS="$SKIPPED_FUNCS certificate-validity-client"
+            continue
+        fi
+        for VALIDITY_VARIANT in valid expired future ; do
+            # The initial control already checked the valid server variant.
+            [ x"$VALIDITY_ROLE:$VALIDITY_VARIANT" != x'server:valid' ] || continue
+            stop_daemons
+            TESTCERT_PATH_SERVER="${VALIDITY_SERVER}-valid"
+            TESTCERT_PATH_CLIENT="$VALIDITY_CLIENT"
+            case "$VALIDITY_ROLE" in
+                server) TESTCERT_PATH_SERVER="${VALIDITY_SERVER}-${VALIDITY_VARIANT}" ;;
+                client) TESTCERT_PATH_CLIENT="${VALIDITY_CLIENT}-${VALIDITY_VARIANT}" ;;
+            esac
+            generatecfg_upsd_nodev
+            generatecfg_upsd_add_SSL
+            generatecfg_nutauth
+            NUT_DEBUG_LEVEL_UPSD=5 upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
+                || die "Could not start validity test server"
+            runcmd upsc -DDDDD -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+            VALIDITY_RESULT="$CMDRES"
+            cat "$NUT_STATEPATH/validity-server.log"
+            case "$VALIDITY_ROLE" in
+                server) VALIDITY_DIAGNOSTIC="$CMDERR" ;;
+                client) VALIDITY_DIAGNOSTIC="`cat \"$NUT_STATEPATH/validity-server.log\"`" ;;
+            esac
+            case "$VALIDITY_VARIANT" in
+                valid) VALIDITY_OK=false
+                    [ "$VALIDITY_RESULT" = 0 ] && [ -z "$CMDOUT" ] \
+                    && echo "$CMDERR" | ${GREP} \
+                        "Certificate verification (by client) is enabled, and apparently succeeded" >/dev/null \
+                    && VALIDITY_OK=true ;;
+                expired) VALIDITY_OK=false
+                    [ "$VALIDITY_RESULT" != 0 ] \
+                    && echo "$VALIDITY_DIAGNOSTIC" | ${EGREP} -i \
+                        '(certificate has expired|SEC_ERROR_EXPIRED_CERTIFICATE)' >/dev/null \
+                    && VALIDITY_OK=true ;;
+                future) VALIDITY_OK=false
+                    [ "$VALIDITY_RESULT" != 0 ] \
+                    && echo "$VALIDITY_DIAGNOSTIC" | ${EGREP} -i \
+                        '(certificate is not yet valid|SEC_ERROR_EXPIRED_CERTIFICATE)' >/dev/null \
+                    && VALIDITY_OK=true ;;
+            esac
+            if "$VALIDITY_OK" ; then
+                log_info "PASSED certificate-validity $VALIDITY_ROLE $VALIDITY_VARIANT"
+                PASSED="`expr $PASSED + 1`"
+            else
+                log_error "FAILED certificate-validity $VALIDITY_ROLE $VALIDITY_VARIANT"
+                FAILED="`expr $FAILED + 1`"
+                FAILED_FUNCS="$FAILED_FUNCS certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
+            fi
+        done
+    done
+    stop_daemons
+    TESTCERT_PATH_SERVER="$VALIDITY_SERVER"
+    TESTCERT_PATH_CLIENT="$VALIDITY_CLIENT"
+    sandbox_forget_configs
+}
+
 testgroup_sandbox() {
     testcase_sandbox_start_drivers_after_upsd
     testcase_sandbox_upsc_query_model
     testcase_sandbox_upsc_query_bogus
     testcase_sandbox_upsc_query_timer
     testcase_sandbox_upsc_query_case
+    testcase_sandbox_upscmd_credentials
     testcases_sandbox_python
     testcases_sandbox_cppnit
     testcases_sandbox_perl
@@ -5254,6 +5634,7 @@ case "${NIT_CASE}" in
         testgroup_upsd_invalid_configs
         testgroup_upsd_questionable_configs
         testgroup_sandbox
+        testgroup_sandbox_certificate_validity
         testgroup_sandbox_parseconf
         ;;
     *)  die "Unsupported NIT_CASE='$NIT_CASE' was requested" ;;
