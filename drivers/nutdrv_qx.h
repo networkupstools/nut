@@ -119,7 +119,8 @@ typedef struct item_t {
 #define QX_FLAG_SEMI_STATIC	4UL	/* Retrieve info smartly, i.e. only when a command/setvar is executed and we expect that data could have been changed. */
 #define QX_FLAG_ABSENT		8UL	/* Data is absent in the device, use default value. */
 #define QX_FLAG_QUICK_POLL	16UL	/* Mandatory vars, polled also in QX_WALKMODE_QUICK_UPDATE.
-					 * If there's a problem with a var not flagged as QX_FLAG_QUICK_POLL in QX_WALKMODE_INIT, the driver will automagically set QX_FLAG_SKIP on it and then it'll skip that item in QX_WALKMODE_{QUICK,FULL}_UPDATE.
+					 * If there's a problem with a var not flagged as QX_FLAG_QUICK_POLL in QX_WALKMODE_INIT, the driver will automagically set QX_FLAG_SKIP on it and then it'll skip that item in QX_WALKMODE_{QUICK,FULL}_UPDATE,
+					 * unless its query got no answer while the UPS answered the same command for another item during QX_WALKMODE_INIT (see QX_FLAG_UNANSWERED).
 					 * Otherwise, if the item has the flag QX_FLAG_QUICK_POLL set, in case of errors in QX_WALKMODE_INIT the driver will set datastale. */
 #define QX_FLAG_CMD		32UL	/* Instant command. */
 #define QX_FLAG_SETVAR		64UL	/* The var is settable and the actual item stores info on how to set it. */
@@ -129,6 +130,9 @@ typedef struct item_t {
 #define QX_FLAG_NONUT		1024UL	/* This var doesn't have a corresponding var in NUT. */
 #define QX_FLAG_SKIP		2048UL	/* Skip this var: this item won't be processed. */
 #define QX_FLAG_MAPPING_HANDLED		4096UL	/* raised internally if any (sub)driver handling loop care about this report; if not, may be a point for improvement... */
+#define QX_FLAG_UNANSWERED	8192UL	/* Raised internally on an item whose query got no answer (e.g. a USB timeout) in QX_WALKMODE_INIT while the UPS answered the same command for another item:
+					 * the item (even if QX_FLAG_STATIC or QX_FLAG_SEMI_STATIC) is polled in QX_WALKMODE_FULL_UPDATE until it gets a value, then the flag is cleared.
+					 * If the UPS answered its command for no other item, the item gets QX_FLAG_SKIP instead. */
 
 #define MAXTRIES		3	/* Max number of retries */
 

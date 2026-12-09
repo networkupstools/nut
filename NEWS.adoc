@@ -815,6 +815,15 @@ https://github.com/networkupstools/nut/milestone/13
     * `nutdrv_qx`: failed SANTAK, INNOVART31 and INNOVART33 claims no longer
       leave their probed measurements in the selected subdriver's state.
       Configured defaults and overrides are preserved. [issue #3659, PR #3766]
+    * A query which got no answer at all during driver startup (e.g. a USB
+      timeout, or a reply which lost its end) no longer disables for good the
+      readings it provides, when the UPS answered the same query for other
+      readings: such readings are polled again in later updates until they
+      get a value. Previously a transient failure of the `QI` query of the
+      `voltronic-qs` subdriver behind a `0665:5161` USB bridge could leave
+      `battery.charge` or `battery.runtime` missing until the driver was
+      restarted. Queries which the UPS rejects, or never answers, are still
+      not sent again. [PR #3927]
 
  - Introduced a new NUT driver named `ragtech` which provides support for the
    Ragtech "Easy Pro" family of line-interactive UPS units (also sold under
