@@ -1147,6 +1147,13 @@ https://github.com/networkupstools/nut/milestone/13
     * The APC ATS now reports bank apparent power in `outlet.group.N.power`
       (VA). The `apc_ats` mapping skips unsupported input voltage, input and
       output frequency, and bank voltage readings. [PR #3902]
+    * Added a `zeroinvalid` option: a comma-separated list of variables
+      which the device reports as 0 when it does not measure them, as some
+      network cards do for objects of the UPS MIB which they do not implement
+      (e.g. `input.current`, `input.realpower` and `output.realpower`).
+      Such a reading is not published while it is 0, but the driver keeps
+      polling it: a mapping entry flagged to take 0 as invalid instead stops
+      polling the object for good. [PR #3928]
 
  - `upsdrvctl` tool updates:
     * Previously when looping to start a driver (and initially failing), we
