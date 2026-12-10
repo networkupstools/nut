@@ -5211,6 +5211,28 @@ testgroup_sandbox_certificate_validity() {
         fi
     done
 
+    # Normally (e.g. in CI or packaging runs) we do not need to see
+    # the NUT debug logs here (they can even confuse some CI parsers).
+    # We however do not want to hide them either when a developer asks.
+    SHOW_UPSC_LOG=false
+    if [ -n "${NUT_DEBUG_LEVEL_UPSC-}" ] && [ 0 -lt "${NUT_DEBUG_LEVEL_UPSC-}" ] ; then
+        SHOW_UPSC_LOG=true
+    else
+        if [ -n "${NUT_DEBUG_LEVEL_ORIG-}" ] && [ 0 -lt "${NUT_DEBUG_LEVEL_ORIG-}" ] ; then
+            SHOW_UPSC_LOG=true
+        fi
+    fi
+    if [ -n "${NUT_DEBUG_LEVEL_UPSC-}" ] && [ 5 -lt "${NUT_DEBUG_LEVEL_UPSC-}" ] ; then
+        NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES="${NUT_DEBUG_LEVEL_UPSC}"
+    else
+        if [ -n "${NUT_DEBUG_LEVEL_ORIG-}" ] && [ 5 -lt "${NUT_DEBUG_LEVEL_ORIG-}" ] ; then
+            NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES="${NUT_DEBUG_LEVEL_ORIG}"
+        else
+            # Needed to grep the strings we want from CMDERR
+            NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES=5
+        fi
+    fi
+
     # No driver is needed to list the configured UPSes.
     # Each invocation is a new process and cannot reuse a TLS session.
     generatecfg_upsd_nodev
@@ -5218,10 +5240,20 @@ testgroup_sandbox_certificate_validity() {
     TESTCERT_PATH_CLIENT="$VALIDITY_CLIENT"
     generatecfg_upsd_add_SSL
     generatecfg_nutauth
-    NUT_DEBUG_LEVEL_UPSD=5 upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
+
+    # Takes care of NUT_DEBUG_LEVEL_UPSD if present
+    upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
         || die "Could not start validity test server"
-    runcmd upsc -DDDDD -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" \
-        || die "Valid certificate control failed"
+
+    NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES}"
+    export NUT_DEBUG_LEVEL
+    if $SHOW_UPSC_LOG ; then
+        runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+    else
+        runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" >/dev/null 2>/dev/null
+    fi || die "Valid certificate control failed"
+    NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
+
     [ -z "$CMDOUT" ] && echo "$CMDERR" | ${GREP} \
         "Certificate verification (by client) is enabled, and apparently succeeded" >/dev/null \
         || die "Valid certificate control did not verify the server"
@@ -5251,7 +5283,15 @@ testgroup_sandbox_certificate_validity() {
                 || die "Could not set missing-client-certificate trust path"
         fi
 
-        runcmd upsc -DDDDD -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT"
+        NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES}"
+        export NUT_DEBUG_LEVEL
+        if $SHOW_UPSC_LOG ; then
+            runcmd upsc -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT"
+        else
+            runcmd upsc -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT" >/dev/null 2>/dev/null
+        fi
+        NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
+
         if [ "$CMDRES" != 0 ] && ${EGREP} \
             "(peer did not return a certificate|SSL_ERROR_NO_CERTIFICATE)" \
             "$NUT_STATEPATH/validity-server.log" >/dev/null \
@@ -5286,9 +5326,20 @@ testgroup_sandbox_certificate_validity() {
             generatecfg_upsd_nodev
             generatecfg_upsd_add_SSL
             generatecfg_nutauth
-            NUT_DEBUG_LEVEL_UPSD=5 upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
+
+            # Takes care of NUT_DEBUG_LEVEL_UPSD if present
+            upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
                 || die "Could not start validity test server"
-            runcmd upsc -DDDDD -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+
+            NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES}"
+            export NUT_DEBUG_LEVEL
+            if $SHOW_UPSC_LOG ; then
+                runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+            else
+                runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" >/dev/null 2>/dev/null
+            fi
+            NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
+
             VALIDITY_RESULT="$CMDRES"
             cat "$NUT_STATEPATH/validity-server.log"
             case "$VALIDITY_ROLE" in
