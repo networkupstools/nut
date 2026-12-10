@@ -2400,6 +2400,7 @@ gmtime
 gnuplot
 gnutar
 gnutls
+gobject
 goodspeed
 google
 goto
@@ -2659,6 +2660,7 @@ libfreeipmi
 libfuse
 libgd
 libgio
+libglade
 libglib
 libgpgme
 libgpiod
@@ -3228,6 +3230,7 @@ py
 pycparser
 pydoc
 pygments
+pygobject
 pygtk
 pynut
 pyqt
@@ -3489,6 +3492,7 @@ splitaddr
 splitauth
 splitname
 sprintf
+sqlite
 squasher
 sr
 src
