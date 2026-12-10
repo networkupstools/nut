@@ -32,7 +32,7 @@
 #include "cps-hid.h"
 #include "usb-common.h"
 
-#define CPS_HID_VERSION      "CyberPower HID 0.87"
+#define CPS_HID_VERSION      "CyberPower HID 0.88"
 
 /* Cyber Power Systems */
 #define CPS_VENDORID	0x0764
@@ -468,6 +468,27 @@ static const char *cps_format_serial(HIDDevice_t *hd) {
 	return hd->Serial;
 }
 
+/* These may refuse a USB request sent too soon after their previous answer,
+ * then refuse everything until a USB reset (issue #3808). A model needing
+ * other timing can be told apart here by hd->Product. */
+static long cps_request_min_gap_default(HIDDevice_t *hd)
+{
+	if (hd->VendorID == CPS_VENDORID && hd->ProductID == 0x0501) {
+		return 100;
+	}
+
+	return 0;
+}
+
+static subdriver_aux_t cps_aux = {
+	NULL,	/* makevartable */
+	NULL,	/* initups */
+	NULL,	/* initinfo */
+	NULL,	/* updateinfo */
+	NULL,	/* cleanup */
+	cps_request_min_gap_default,
+};
+
 /* this function allows the subdriver to "claim" a device: return 1 if
  * the device is supported by this subdriver, else 0. */
 static int cps_claim(HIDDevice_t *hd) {
@@ -500,6 +521,39 @@ static int cps_claim(HIDDevice_t *hd) {
  * This corrects them by finding and applying fixed
  * voltage limits as being more appropriate.
  */
+
+/* Some CyberPower 0764:0501/0601 firmwares declare a Logical Maximum that is
+ * narrower than the Size of their voltage item (e.g. LogMax 255 or 511
+ * for a 16-bit item), while the device sends the full field in 0.1 V units
+ * (e.g. 2322 = 232.2 V). GetValue() masks the wire value to the bit width
+ * of LogMax, so the value gets truncated (2322 -> 18 -> "1.8 V").
+ * Widen such items to the full range of their Size.
+ * Returns 1 if LogMax was changed, 0 otherwise.
+ */
+static int cps_widen_voltage_logmax(HIDData_t *pData, const char *name)
+{
+	long sizeMax;
+
+	if (pData->Size <= 8 || pData->Size > 32) {
+		return 0;
+	}
+
+	if (cps_phys_scale_active(pData)) {
+		upsdebugx(3, "SKIPPING Report Descriptor fix for %s: "
+			"physical scaling in effect", name);
+		return 0;
+	}
+
+	sizeMax = (1L << pData->Size) - 1;
+	if (pData->LogMax >= sizeMax) {
+		return 0;
+	}
+
+	upsdebugx(3, "Fixing Report Descriptor: set %s LogMax = %ld "
+		"(was %ld)", name, sizeMax, pData->LogMax);
+	pData->LogMax = sizeMax;
+	return 1;
+}
 
 static int cps_fix_report_desc(HIDDevice_t *pDev, HIDDesc_t *pDesc_arg) {
 	HIDData_t *pData;
@@ -719,6 +773,19 @@ static int cps_fix_report_desc(HIDDevice_t *pDev, HIDDesc_t *pDesc_arg) {
 		}
 	}
 
+	/* Input and output voltage: see cps_widen_voltage_logmax() */
+	if ((pData=FindObject_with_ID_Node(pDesc_arg, 15 /* 0x0F */, USAGE_POW_VOLTAGE))) {
+		if (cps_widen_voltage_logmax(pData, "Input Voltage")) {
+			retval = 1;
+		}
+	}
+
+	if ((pData=FindObject_with_ID_Node(pDesc_arg, 18 /* 0x12 */, USAGE_POW_VOLTAGE))) {
+		if (cps_widen_voltage_logmax(pData, "Output Voltage")) {
+			retval = 1;
+		}
+	}
+
 	/* Fix for nominal power reporting getting clipped by a too restrictive LogMax. */
 	if ((pData=FindObject_with_ID_Node(pDesc_arg, 24 /* 0x18 */, USAGE_POW_CONFIG_ACTIVE_POWER))) {
 		long power_logmax = pData->LogMax;
@@ -821,5 +888,5 @@ subdriver_t cps_subdriver = {
 	cps_format_mfr,
 	cps_format_serial,
 	cps_fix_report_desc,
-	NULL,
+	&cps_aux,
 };
