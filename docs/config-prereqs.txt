@@ -225,10 +225,17 @@ metadata about recently published package revisions:
 #
 # To install the Python NUT-Monitor app, you may need some modules.
 # Ideally, they would be packaged, named according to major Python version
-# (note this may pull in parts of X11, fonts, etc. as is reasonable for a GUI):
+# (note this may pull in parts of X11, fonts, etc. as is reasonable for a GUI).
+# For python2 ecosystem, use GTK2 UI backend:
+#   :; apt-get install python-gtk2 python-glade2 python-gobject-2
+# For python3 ecosystem, use QT5 or QT6 UI backend:
 #   :; apt-get install python3-pyqt5
-# or on newer (2025+) releases,
+# ...or on newer (2025+) releases,
 #   :; apt-get install python3-pyqt6 pyqt6-dev-tools
+# If your system does not include locales for NUT-Monitor languages you want
+# to test, so libc falls back to 'C' locale (logs so in the terminal), try:
+#   :; apt-get install locales
+#   :; for L in fr fr_FR it it_IT ru ru_RU pt_BR ; for S in "" ".UTF-8" ; do locale-gen $L$S ; done
 #
 # If not packaged for your distro:
 #   :; apt-get install pip
@@ -459,7 +466,13 @@ drivers in distro packaging of NUT. Resolution and doc PRs are welcome.
 # You can find a list of what is (pre-)installed with:
 #   :; rpm -qa | grep -Ei 'perl|python'
 # Note that CentOS 6 includes python-2.6.x and does not serve newer versions
-# For Fedora 43, further packages can be installed to test more:
+#
+# To install the Python NUT-Monitor app, you may need some modules.
+# Ideally, they would be packaged, named according to major Python version
+# (note this may pull in parts of X11, fonts, etc. as is reasonable for a GUI).
+# For python2 ecosystem, use GTK2 UI backend, e.g. on CentOS 7:
+#   :; yum install pygtk2 pygtk2-libglade pygobject2 gtk2
+# For python3 ecosystem, use QT5 or QT6 UI backend, e.g. on Fedora 43:
 #   :; yum install python3-qt5 python3-setuptools
 
 # For spell-checking, highly recommended if you would propose pull requests:
@@ -799,7 +812,7 @@ For NUT dependencies and build tools:
 
 # General dependencies:
 :; slackpkg-install \
-    openssl openssl-solibs mozilla-nss \
+    openssl openssl-solibs mozilla-nss sqlite \
     libusb \
     glib2 \
     net-snmp \
@@ -2074,22 +2087,13 @@ export PATH
     mingw-w64-x86_64-winpthreads-git \
     mingw-w64-clang-x86_64-winpthreads-git
 
-# Note that MSYS2 includes libusb-1.0 "natively"
-# The NUT codebase adjustments for Windows might at this moment expect older
-# ecosystem via https://github.com/mcuee/libusb-win32 -- subject to fix then.
+# Note that MSYS2 includes libusb-1.0 "natively"; it is the only libusb
+# supported by NUT on Windows (libusb-win32 and libusb-compat, i.e. the
+# libusb-0.1 API, are not). The UPS must be bound to the WinUSB driver
+# (e.g. with Zadig) for libusb-1.0 to open it.
 :; pacman -S --needed \
     mingw-w64-x86_64-libusb \
     mingw-w64-clang-x86_64-libusb
-
-# Seems that the older libusb-win32 (libusb-0.1) is also available as:
-:; pacman -S --needed \
-    mingw-w64-x86_64-libusb-win32 \
-    mingw-w64-clang-x86_64-libusb-win32
-
-# Alternately there is libusb-compat (libusb-1.0 codebase exposing the older
-# libusb-0.1 API) which SHOULD NOT be installed along with the real libusb-0.1:
-# :; pacman -S --needed mingw-w64-x86_64-libusb-compat-git \
-#        mingw-w64-clang-x86_64-libusb-compat-git
 
 # This also pulls *-devel of several other projects:
 :; pacman -S --needed \

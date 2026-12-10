@@ -65,7 +65,11 @@ HP/Compaq AF401A management card, perhaps others
 
 *cyberpower*::
 Cyberpower RMCARD201. Should also support RMCARD100 (net version),
-RMCARD202 and RMCARD301
+RMCARD202 and RMCARD301.
+The UPS uses separate delays for its two graceful shutdown commands.
+`shutdown.return` uses the sleep delay, which can be set with `offdelay` or
+`ups.delay.shutdown` in seconds. `shutdown.stayoff` uses the UPS shutoff delay
+(`upsAdvanceConfigShutoffDelay` in CPS-MIB).
 
 *huawei*::
 Huawei UPS5000-E, perhaps others

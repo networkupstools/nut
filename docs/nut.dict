@@ -1,4 +1,4 @@
-personal_ws-1.1 en 3931 utf-8
+personal_ws-1.1 en 3982 utf-8
 AAC
 AAS
 ABI
@@ -118,6 +118,7 @@ BUILTIN
 BUZ
 BVKnnnnM
 BVKxxxM
+BW
 BXnnnnMI
 BYP
 BZ
@@ -185,6 +186,7 @@ CHOST
 CHRG
 CL
 CLANGVER
+CLEANFILES
 CLI
 CLOCAL
 CMDDESC
@@ -218,6 +220,7 @@ CXX
 CXXCPP
 CXXFLAGS
 Casar
+CbU
 CentOS
 Centralion
 ChangeLog
@@ -371,6 +374,7 @@ ESV
 ESXi
 ETIME
 ETIMEDOUT
+ETR
 EUROCASE
 EVeRr
 EXtreme
@@ -487,11 +491,14 @@ Gathman
 Geerling
 Gembe
 Gert
+GetEnumList
 GetRWVars
+GetRangeList
 GetUPSCommands
 GetUPSList
 GetUPSNames
 GetUPSVars
+GetVariableDescription
 Ghali
 Giese
 Gigabit
@@ -902,6 +909,7 @@ Niels
 Niemueller
 Niklas
 Niro
+Nitro
 NixOS
 Nobreak
 Nobreaks
@@ -978,6 +986,7 @@ PC's
 PCI
 PDC
 PDUs
+PDV
 PDX
 PEX
 PFCLCD
@@ -1049,6 +1058,8 @@ Perriault
 Petr
 Petri
 Petter
+Peukert
+Peukert's
 Pezzini
 Phasak
 PhoenixContact
@@ -1148,6 +1159,7 @@ QQ
 QQQ
 QRI
 QTS
+QUADRI
 QVFW
 QWS
 QinHeng
@@ -1196,6 +1208,7 @@ Ragtech
 RatedVA
 ReadDevID
 RealSmart
+Rebadged
 RedHat
 Redhat
 Regados
@@ -1440,6 +1453,7 @@ TIOCMBIC
 TIOCMBIS
 TLS
 TLSv
+TMPDIR
 TODO
 TORO
 TRACKINGDELAY
@@ -1590,6 +1604,7 @@ WALKMODE
 WARNFATAL
 WARNOPT
 WCH
+WDK
 WELI
 WH
 WHAD
@@ -1766,6 +1781,7 @@ async
 atcl
 atexit
 ats
+attr
 aug
 augeas
 augparse
@@ -1793,6 +1809,7 @@ autoreplace
 autorestart
 autoscan
 autostart
+autosuspend
 autotools
 autowidth
 auxdata
@@ -1908,6 +1925,7 @@ cafile
 calc
 calib
 calloc
+cancelDischarge
 capath
 cb
 cbe
@@ -2004,10 +2022,12 @@ configurationProvider
 configureaz
 configureaza
 confpath
+conftest
 conn
 connectable
 const
 contrib
+conv
 cooldown
 coolofftime
 copyrightable
@@ -2255,6 +2275,7 @@ execve
 expandsize
 expr
 extapi
+extbatt
 extern
 externalConsole
 extradata
@@ -2379,6 +2400,7 @@ gmtime
 gnuplot
 gnutar
 gnutls
+gobject
 goodspeed
 google
 goto
@@ -2562,6 +2584,7 @@ isystem
 iter
 ivp
 ivtscd
+ize
 jNUT
 jNut
 jNutWebAPI
@@ -2637,6 +2660,7 @@ libfreeipmi
 libfuse
 libgd
 libgio
+libglade
 libglib
 libgpgme
 libgpiod
@@ -2676,6 +2700,8 @@ libtool
 libupsclient
 libusb
 libusb's
+libusbK
+libusbk
 libusbugen
 libusbx
 libvirt
@@ -2710,6 +2736,7 @@ lm
 lmodbus
 ln
 lnetsnmp
+lntdll
 loadPercentage
 localcalculation
 localhost
@@ -2724,6 +2751,7 @@ login
 logins
 logout
 logrotate
+lole
 lookup
 loopback
 lowbatt
@@ -2732,14 +2760,17 @@ lr
 lregex
 ls
 lsd
+lsetupapi
 lst
 lsusb
 lt
 ltdl
 lu
 lua
+luizluca
 lv
 lvo
+lwdi
 lws
 lxc
 lxcbr
@@ -2821,6 +2852,7 @@ mj
 mk
 mkdb
 mkdir
+mkdtemp
 mkstr
 mktexlsr
 mmZ
@@ -2934,6 +2966,7 @@ noimp
 noinst
 nolock
 nombattvolt
+nominaltension
 nonascii
 noncommercially
 nonliteral
@@ -2970,6 +3003,7 @@ nullptr
 num
 numOfBytesFromUPS
 numa
+numbat
 numbatteries
 numlogins
 numq
@@ -2990,6 +3024,7 @@ nvi
 nvo
 nwfilter
 objdump
+obload
 odette
 offdelay
 offsite
@@ -3006,6 +3041,7 @@ omron
 onbatt
 onbattery
 onbattwarn
+onboard
 ondelay
 oneac
 oneshot
@@ -3076,6 +3112,7 @@ perc
 percents
 perl
 permalinks
+peukert
 pfSense
 pfexec
 pfy
@@ -3193,6 +3230,7 @@ py
 pycparser
 pydoc
 pygments
+pygobject
 pygtk
 pynut
 pyqt
@@ -3229,6 +3267,7 @@ reconnection
 recurses
 recursing
 recv
+redistributable
 redistributors
 reentrancy
 refactored
@@ -3253,6 +3292,7 @@ reportId
 reposurgeon
 repotec
 req
+requesthwpkt
 rescales
 resetter
 resizing
@@ -3407,6 +3447,7 @@ slaveaddr
 slaveid
 slavesync
 slibtool
+sln
 sm
 smartslot
 smartups
@@ -3451,6 +3492,7 @@ splitaddr
 splitauth
 splitname
 sprintf
+sqlite
 squasher
 sr
 src
@@ -3577,6 +3619,7 @@ telnetlib
 tempmax
 tempmin
 termios
+testgroup
 testime
 testinterval
 testtime
@@ -3593,6 +3636,7 @@ th
 thead
 timeframe
 timehead
+timeremain
 timername
 timespec
 timestamp
@@ -3619,6 +3663,7 @@ treemode
 tripplite
 tripplitesu
 troff
+trs
 tryconnect
 ts
 tsa
@@ -3661,6 +3706,7 @@ udevadm
 udq
 ufw
 ugen
+ugreen
 ui
 uid
 uint
@@ -3668,6 +3714,7 @@ ukUNV
 ul
 ulimit
 ulink
+umask
 umount
 un
 uname
@@ -3695,6 +3742,7 @@ updateinfo
 upexia
 upower
 upquote
+upsAdvanceConfigShutoffDelay
 upsBypassCurrent
 upsBypassPower
 upsBypassVoltage
@@ -3741,6 +3789,7 @@ upssched
 upssched's
 upsset
 upsstats
+upstreaming
 upstype
 upsuser
 upswired
@@ -3776,6 +3825,7 @@ usleep
 usr
 utalk
 utf
+util
 utils
 uu
 uucp
@@ -3824,6 +3874,7 @@ vla
 vo
 volsize
 voltronic
+vout
 vscode
 vsnprintf
 vsnprintfcat
@@ -3834,6 +3885,7 @@ waitbeforereconnect
 wakeup
 wc
 wdi
+wdkdir
 webserver
 wf
 wg
@@ -3847,6 +3899,7 @@ wininit
 winnutclient
 winpthreads
 winsymlinks
+winusb
 withGiven
 withdoc
 wix
@@ -3902,6 +3955,7 @@ xsl's
 xsltproc
 xstrdup
 xu
+xupsBypassVoltage
 xxxAP
 xxxx
 xxxxAP
@@ -3927,6 +3981,7 @@ zsh
 zu
 zw
 zwfa
+zz
 zzz
 Åstrand
 Ørpetveit

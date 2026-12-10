@@ -27,7 +27,7 @@
 
 #include "mge-mib.h"
 
-#define MGE_MIB_VERSION	"0.55"
+#define MGE_MIB_VERSION	"0.57"
 
 /* TODO:
  * - MGE PDU MIB and sysOID (".1.3.6.1.4.1.705.2") */
@@ -140,12 +140,6 @@ static info_lkp_t mge_ambient_drycontacts_info[] = {
 	info_lkp_sentinel
 };
 
-/* Parameters default values */
-#define DEFAULT_ONDELAY		"30"	/* Delay between return of utility power */
-										/* and powering up of load, in seconds */
-										/* CAUTION: ondelay > offdelay */
-#define DEFAULT_OFFDELAY	"20"	/* Delay before power off, in seconds */
-
 #define MGE_NOTHING_VALUE	"1"
 #define MGE_START_VALUE		"2"
 #define MGE_STOP_VALUE		"3"
@@ -172,8 +166,7 @@ static snmp_info_t mge_mib[] = {
 	snmp_info_default("ups.L2.load", 0, 1, ".1.3.6.1.4.1.705.1.7.2.1.4.2", "", SU_OUTPUT_3, NULL),
 	snmp_info_default("ups.L3.load", 0, 1, ".1.3.6.1.4.1.705.1.7.2.1.4.3", "", SU_OUTPUT_3, NULL),
 	snmp_info_default("ups.test.result", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.2.1.33.1.7.3.0", "", 0, mge_test_result_info),
-	snmp_info_default("ups.delay.shutdown", ST_FLAG_STRING | ST_FLAG_RW, 6, "1.3.6.1.2.1.33.1.8.2.0", DEFAULT_OFFDELAY, SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
-	snmp_info_default("ups.delay.start", ST_FLAG_STRING | ST_FLAG_RW, 6, "1.3.6.1.2.1.33.1.8.3.0", DEFAULT_ONDELAY, SU_FLAG_ABSENT | SU_FLAG_OK, NULL),
+	/* Writing these timer OIDs schedules or cancels an output action. */
 	snmp_info_default("ups.timer.shutdown", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", "", SU_FLAG_OK, NULL),
 	snmp_info_default("ups.timer.start", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", "", SU_FLAG_OK, NULL),
 	snmp_info_default("ups.timer.reboot", 0, 1, "1.3.6.1.2.1.33.1.8.4.0", "", SU_FLAG_OK, NULL),
@@ -205,10 +198,18 @@ static snmp_info_t mge_mib[] = {
 
 	/* Input page */
 	snmp_info_default("input.phases", 0, 1.0, ".1.3.6.1.4.1.705.1.6.1.0", "", 0, NULL),
+	/* Some agents (an Eaton 9SX 5000i, firmware 02.20.0042, for one) publish
+	 * the voltage and frequency cells of the single input line with a ".0"
+	 * appended to the row index, as if they were scalars, and do not answer
+	 * the instance the MIB defines. The ".0" entries come first so that an
+	 * agent answering both still publishes the MIB instance, read last; the
+	 * one that does not answer is disabled at startup. */
+	snmp_info_default("input.voltage", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.2.1.0", "", SU_INPUT_1, NULL),
 	snmp_info_default("input.voltage", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.2.1", "", SU_INPUT_1, NULL),
 	snmp_info_default("input.L1-N.voltage", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.2.1", "", SU_INPUT_3, NULL),
 	snmp_info_default("input.L2-N.voltage", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.2.2", "", SU_INPUT_3, NULL),
 	snmp_info_default("input.L3-N.voltage", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.2.3", "", SU_INPUT_3, NULL),
+	snmp_info_default("input.frequency", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.3.1.0", "", SU_INPUT_1, NULL),
 	snmp_info_default("input.frequency", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.3.1", "", SU_INPUT_1, NULL),
 	snmp_info_default("input.L1.frequency", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.3.1", "", SU_INPUT_3, NULL),
 	snmp_info_default("input.L2.frequency", 0, 0.1, ".1.3.6.1.4.1.705.1.6.2.1.3.2", "", SU_INPUT_3, NULL),
@@ -241,6 +242,12 @@ static snmp_info_t mge_mib[] = {
 	snmp_info_default("output.L1.current", 0, 0.1, ".1.3.6.1.4.1.705.1.7.2.1.5.1", "", SU_OUTPUT_3, NULL),
 	snmp_info_default("output.L2.current", 0, 0.1, ".1.3.6.1.4.1.705.1.7.2.1.5.2", "", SU_OUTPUT_3, NULL),
 	snmp_info_default("output.L3.current", 0, 0.1, ".1.3.6.1.4.1.705.1.7.2.1.5.3", "", SU_OUTPUT_3, NULL),
+	/* Real power from the IETF UPS MIB, as published e.g. by Network-MS cards */
+	snmp_info_default("output.realpower", 0, 1.0, ".1.3.6.1.2.1.33.1.4.4.1.4.1", "", SU_OUTPUT_1 | SU_FLAG_NEGINVALID, NULL), /* upsOutputPower */
+	snmp_info_default("output.L1.realpower", 0, 1.0, ".1.3.6.1.2.1.33.1.4.4.1.4.1", "", SU_OUTPUT_3, NULL),
+	snmp_info_default("output.L2.realpower", 0, 1.0, ".1.3.6.1.2.1.33.1.4.4.1.4.2", "", SU_OUTPUT_3, NULL),
+	snmp_info_default("output.L3.realpower", 0, 1.0, ".1.3.6.1.2.1.33.1.4.4.1.4.3", "", SU_OUTPUT_3, NULL),
+	snmp_info_default("output.realpower.nominal", 0, 1.0, ".1.3.6.1.2.1.33.1.9.6.0", "", SU_FLAG_NEGINVALID, NULL), /* upsConfigOutputPower */
 
 	/* Battery page */
 	snmp_info_default("battery.charge", 0, 1, ".1.3.6.1.4.1.705.1.5.2.0", "", SU_FLAG_OK, NULL),
@@ -278,9 +285,9 @@ static snmp_info_t mge_mib[] = {
 	snmp_info_default("beeper.disable", 0, 1, "1.3.6.1.2.1.33.1.9.8.0", "1", SU_TYPE_CMD, NULL),
 	snmp_info_default("beeper.enable", 0, 1, "1.3.6.1.2.1.33.1.9.8.0", "2", SU_TYPE_CMD, NULL),
 	snmp_info_default("beeper.mute", 0, 1, "1.3.6.1.2.1.33.1.9.8.0", "3", SU_TYPE_CMD, NULL),
-/*
-	snmp_info_default("load.off", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", DEFAULT_OFFDELAY, SU_TYPE_CMD, NULL),
-	snmp_info_default("load.on", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", DEFAULT_ONDELAY, SU_TYPE_CMD, NULL),
+/* Example command defaults in seconds, with ondelay > offdelay:
+	snmp_info_default("load.off", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", "20", SU_TYPE_CMD, NULL),
+	snmp_info_default("load.on", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", "30", SU_TYPE_CMD, NULL),
 */
 	snmp_info_default("load.off.delay", 0, 1, "1.3.6.1.2.1.33.1.8.2.0", NULL, SU_TYPE_CMD, NULL),
 	snmp_info_default("load.on.delay", 0, 1, "1.3.6.1.2.1.33.1.8.3.0", NULL, SU_TYPE_CMD, NULL),

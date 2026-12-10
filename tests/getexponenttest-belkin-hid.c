@@ -57,6 +57,12 @@ const char *liebert_config_voltage_fun(double value);
 const char *liebert_line_voltage_fun(double value);
  */
 
+/* Owned by usbhid-ups.c in a real build; the subdriver honors it.
+ * Marked extern so the compiler does not bother if it is static or shared by object files.
+ * //DECLARED IN C FILE INCLUDING THE USUAL HEADER// extern int disable_fix_report_desc;
+ */
+int disable_fix_report_desc = 0;
+
 static void Usage(char *name) {
 /*
 	printf("%s {-c <config_voltage> | -l <line_voltage>} <expected_multiplier> <expected_voltage>\n", name);
