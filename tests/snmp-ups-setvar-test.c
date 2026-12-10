@@ -117,6 +117,7 @@ static int test_zeroinvalid(void)
 
 	upsdrv_makevartable();
 	storeval(SU_VAR_ZEROINVALID, list);
+	su_load_zeroinvalid();
 
 	su_setinfo(&test_reading_info[0], "0");
 	failed += expect_info("listed reading of 0", "input.current", NULL);
@@ -143,6 +144,8 @@ static int test_zeroinvalid(void)
 	su_setinfo(&test_reading_info[4], "0.0");
 	failed += expect_info("listed reading of 0 with decimals", "ambient.temperature", NULL);
 
+	/* upsdrv_cleanup() frees the parsed list */
+	upsdrv_cleanup();
 	vartab_free();
 
 	return failed;

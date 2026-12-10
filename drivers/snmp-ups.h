@@ -444,6 +444,7 @@ void su_startup(void);
 void su_cleanup(void);
 void su_init_instcmds(void);
 void su_setuphandlers(void); /* need to deal with external function ptr */
+void su_load_zeroinvalid(void);
 void su_setinfo(snmp_info_t *su_info_p, const char *value);
 void su_status_set(snmp_info_t *, long value);
 void su_alarm_set(snmp_info_t *, long value);
