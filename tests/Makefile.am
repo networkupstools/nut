@@ -18,7 +18,7 @@ all: $(TESTS) $(check_PROGRAMS) $(check_SCRIPTS)
 EXTRA_DIST = become-user-root-warning-test.sh nut-driver-enumerator-test.sh nut-driver-enumerator-test--ups.conf
 EXTRA_DIST += cppunit-warnings.h cppunit-warnings-end.h
 EXTRA_DIST += pynut-commands-test.py
-EXTRA_DIST += upsset-string-test.py
+EXTRA_DIST += upsset-string-test.py upsimage-voltage-test.py
 
 TESTS =
 noinst_LTLIBRARIES =
@@ -54,9 +54,11 @@ $(top_builddir)/common/libnutconf.la \
 $(top_builddir)/common/libcommonclient.la \
 $(top_builddir)/common/libcommon.la \
 $(top_builddir)/common/libparseconf.la \
+$(top_builddir)/clients/libupsclient-version.h \
 $(top_builddir)/clients/libupsclient.la \
 $(top_builddir)/clients/libnutclient.la \
-$(top_builddir)/clients/libnutclientstub.la: dummy @dotMAKE@
+$(top_builddir)/clients/libnutclientstub.la \
+$(top_builddir)/tools/nut-scanner/libnutscan.la: dummy @dotMAKE@
 	+@cd $(@D) && $(MAKE) $(AM_MAKEFLAGS) $(@F)
 
 $(top_builddir)/clients/upslog$(EXEEXT): dummy @dotMAKE@
@@ -66,8 +68,15 @@ $(top_builddir)/clients/upslog$(EXEEXT): dummy @dotMAKE@
 # started from scratch right in this dir get dependencies in proper order
 # (sub-makes are independent as far as trying to write into same files):
 $(top_builddir)/common/libcommon.la $(top_builddir)/common/libcommonclient.la: $(top_builddir)/common/libparseconf.la
+# These independent sub-makes share the replacement-function objects.
+# Finish one library before the other can rebuild those objects.
+$(top_builddir)/common/libcommon.la: $(top_builddir)/common/libcommonclient.la
 $(top_builddir)/common/libcommonversion.la: $(top_builddir)/include/nut_version.h
+$(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la
 $(top_builddir)/clients/libnutclientstub.la: $(top_builddir)/clients/libnutclient.la
+
+# Some of our tests below may build libnutscan; that compilation would require a generated header:
+$(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
 
 if ENABLE_SHARED_PRIVATE_LIBS
 
@@ -103,6 +112,8 @@ $(top_builddir)/clients/libupsclient.la: $(top_builddir)/common/libcommonclient.
 NUT_LIBCOMMON = $(top_builddir)/common/libcommon.la
 
 endif !ENABLE_SHARED_PRIVATE_LIBS
+
+$(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la
 
 TESTS += test_cgilib
 test_cgilib_SOURCES = test_cgilib.c
@@ -171,6 +182,10 @@ nutbooltest_SOURCES = nutbooltest.c
 TESTS += nutsnprintftest
 nutsnprintftest_SOURCES = nutsnprintftest.c
 nutsnprintftest_LDADD = $(NUT_LIBCOMMON)
+
+TESTS += nutrandomtest
+nutrandomtest_SOURCES = nutrandomtest.c
+nutrandomtest_LDADD = $(NUT_LIBCOMMON)
 
 TESTS += test_authconf
 test_authconf_SOURCES = test_authconf.c
@@ -254,6 +269,41 @@ EXTRA_DIST += getvaluetest.c hidparser.c nutdrv_qx_cypress_utest.c
 endif !WITH_USB
 EXTRA_DIST += driver-stub-usb.c
 
+TESTS += bcmxcp_runtime_low_utest
+bcmxcp_runtime_low_utest_SOURCES = bcmxcp_runtime_low_utest.c
+bcmxcp_runtime_low_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_runtime_low_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_runtime_low_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_runtime_low_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+TESTS += bcmxcp_meter_map_utest
+bcmxcp_meter_map_utest_SOURCES = bcmxcp_meter_map_utest.c
+bcmxcp_meter_map_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_meter_map_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_meter_map_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_meter_map_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+if WITH_USB
+if WITH_LIBUSB_1_0
+TESTS += bcmxcp_usb_transport_utest
+bcmxcp_usb_transport_utest_SOURCES = bcmxcp_usb_transport_utest.c
+bcmxcp_usb_transport_utest_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS) -DDRIVERS_MAIN_WITHOUT_MAIN=1
+bcmxcp_usb_transport_utest_LDADD = $(top_builddir)/drivers/libdummy_libusb.la $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBUSB_LIBS) -lm
+else !WITH_LIBUSB_1_0
+EXTRA_DIST += bcmxcp_usb_transport_utest.c
+endif !WITH_LIBUSB_1_0
+else !WITH_USB
+EXTRA_DIST += bcmxcp_usb_transport_utest.c
+endif !WITH_USB
+
 if WITH_GPIO
 TESTS += gpiotest
 
@@ -288,8 +338,43 @@ endif ENABLE_SHARED_PRIVATE_LIBS
 driver_methods_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la
 driver_methods_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
 
+# The dstate_poll_test_LDADD below look odd, because dstate-poll-test
+# includes dstate.c directly. So we have to link the existing mock
+# main.lo object and common libraries instead of the complete mock
+# archive, which can import a second dstate binary implementation and
+# cause duplicate symbols when building with shared private libraries
+# as seen at least on macOS.
+# Linux build/check and distcheck-light, native macOS test suites in both
+# library modes, and both affected Windows tests in each mode passed.
+$(top_builddir)/drivers/libdummy_mockdrv_la-main.lo: $(top_builddir)/drivers/libdummy_mockdrv.la
+
+TESTS += dstate-poll-test
+dstate_poll_test_SOURCES = dstate-poll-test.c
+dstate_poll_test_LDADD = $(top_builddir)/drivers/libdummy_mockdrv_la-main.lo \
+	$(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la
+dstate_poll_test_CFLAGS = $(driver_methods_utest_CFLAGS)
+dstate_poll_test_DEPENDENCIES = $(driver_methods_utest_LDADD) $(top_srcdir)/drivers/dstate.c
+
+TESTS += bcmxcp_alarm_utest
+bcmxcp_alarm_utest_SOURCES = bcmxcp_alarm_utest.c
+bcmxcp_alarm_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_alarm_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_alarm_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_alarm_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
+TESTS += bcmxcp_limits_utest
+bcmxcp_limits_utest_SOURCES = bcmxcp_limits_utest.c
+bcmxcp_limits_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_limits_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_limits_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_limits_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
 if WITH_SNMP
-SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c
+SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c apc-mib.c
 
 LINKED_SOURCE_FILES += $(SNMP_UPS_TEST_DRIVER_SOURCES)
 
@@ -311,6 +396,125 @@ endif !WITH_OPENSSL
   snmp_ups_setvar_test_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
 endif WITH_SSL
 endif WITH_SNMP
+
+# Test various aspects of libnutscan:
+if WITH_NUT_SCANNER
+NUTSCAN_TEST_COMMON_CFLAGS = -I$(top_srcdir)/tools/nut-scanner -I$(top_builddir)/tools/nut-scanner -I$(top_srcdir)/clients -I$(top_builddir)/clients
+
+if WITH_THREADING
+# Tests for libnutscan threading support in different protocol handlers.
+# Compile each scanner's actual admission loop with offline worker probes.
+NUTSCAN_THREADING_TEST_CFLAGS = $(AM_CFLAGS) $(NUTSCAN_TEST_COMMON_CFLAGS) $(LIBIPMI_CFLAGS)
+NUTSCAN_THREADING_TEST_LDADD = $(NUT_LIBCOMMON) $(top_builddir)/tools/nut-scanner/libnutscan.la $(LIBLTDL_LIBS) $(SEMLIBS) $(NETLIBS)
+NUTSCAN_THREADING_TEST_LDFLAGS = $(AM_LDFLAGS)
+if WITH_SSL
+NUTSCAN_THREADING_TEST_CFLAGS += $(LIBSSL_CFLAGS)
+NUTSCAN_THREADING_TEST_LDADD += $(LIBSSL_LIBS)
+NUTSCAN_THREADING_TEST_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
+endif WITH_SSL
+# Any fixture may pull the SNMP scanner from static libnutscan.
+if WITH_SNMP_STATIC
+NUTSCAN_THREADING_TEST_LDADD += $(LIBNETSNMP_LIBS_EXEC)
+endif WITH_SNMP_STATIC
+
+TESTS += nutscan-nut-test
+nutscan_nut_test_SOURCES = nutscan-thread-test.c
+nutscan_nut_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=3
+nutscan_nut_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
+nutscan_nut_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_nut_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+
+if WITH_SNMP
+# The scanner library generates this header before the test can include it.
+$(top_builddir)/tools/nut-scanner/nutscan-snmp.h: $(top_builddir)/tools/nut-scanner/libnutscan.la
+nutscan-thread-test.c: $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
+
+TESTS += nutscan-snmp-test
+nutscan_snmp_test_SOURCES = nutscan-thread-test.c
+nutscan_snmp_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNETSNMP_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=1
+nutscan_snmp_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
+nutscan_snmp_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_snmp_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_snmp.c $(top_builddir)/tools/nut-scanner/nutscan-snmp.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+endif WITH_SNMP
+
+if WITH_IPMI
+TESTS += nutscan-ipmi-test
+nutscan_ipmi_test_SOURCES = nutscan-thread-test.c
+nutscan_ipmi_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=2
+nutscan_ipmi_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
+nutscan_ipmi_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_ipmi_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+endif WITH_IPMI
+
+if WITH_NEON
+TESTS += nutscan-xml-test
+nutscan_xml_test_SOURCES = nutscan-thread-test.c
+nutscan_xml_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNEON_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=4
+nutscan_xml_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
+nutscan_xml_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_xml_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+endif WITH_NEON
+endif WITH_THREADING
+
+# Exercise the actual scanner library-selection path without loading devices.
+NUTSCAN_SELECTION_TEST_CFLAGS = $(AM_CFLAGS) $(LIBLTDL_CFLAGS) $(NUTSCAN_TEST_COMMON_CFLAGS)
+NUTSCAN_SELECTION_TEST_LDADD = $(NUT_LIBCOMMON) $(LIBLTDL_LIBS) $(NETLIBS)
+nutscan-selection-test.c: $(top_builddir)/clients/libupsclient-version.h
+
+TESTS += nutscan-selection-test
+nutscan_selection_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=0
+nutscan_selection_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-distinct-test
+nutscan_selection_distinct_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_distinct_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=1
+nutscan_selection_distinct_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_distinct_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-equal-test
+nutscan_selection_equal_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_equal_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=2
+nutscan_selection_equal_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_equal_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-no-soname-test
+nutscan_selection_no_soname_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_no_soname_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=3
+nutscan_selection_no_soname_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_no_soname_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-no-file-test
+nutscan_selection_no_file_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_no_file_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=4
+nutscan_selection_no_file_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_no_file_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-alias-test
+nutscan_selection_alias_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_alias_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=5
+nutscan_selection_alias_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_alias_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-usb01-test
+nutscan_selection_usb01_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_usb01_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=6
+nutscan_selection_usb01_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_usb01_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-static-test
+nutscan_selection_static_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_static_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=7
+nutscan_selection_static_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_static_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+
+TESTS += nutscan-selection-disabled-test
+nutscan_selection_disabled_test_SOURCES = nutscan-selection-test.c
+nutscan_selection_disabled_test_CFLAGS = $(NUTSCAN_SELECTION_TEST_CFLAGS) -DNUTSCAN_SELECTION_VARIANT=8
+nutscan_selection_disabled_test_LDADD = $(NUTSCAN_SELECTION_TEST_LDADD)
+nutscan_selection_disabled_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/nutscan-init.c $(top_builddir)/clients/libupsclient-version.h $(NUT_LIBCOMMON)
+endif WITH_NUT_SCANNER
 
 ### Optional tests which can not be built everywhere
 # List of src files for CppUnit tests
@@ -340,6 +544,10 @@ cppunittest_CXXFLAGS = $(AM_CXXFLAGS) $(CPPUNIT_CFLAGS) $(CPPUNIT_CXXFLAGS) $(CP
 cppunittest_LDFLAGS = $(CPPUNIT_LDFLAGS) $(CPPUNIT_LIBS)
 cppunittest_LDADD   = $(top_builddir)/clients/libnutclientstub.la
 cppunittest_LDADD  += $(top_builddir)/clients/libnutclient.la
+if ENABLE_SHARED_PRIVATE_LIBS
+# Code path involves str_split_listen() from str.c -> common lib
+cppunittest_LDADD  += $(NUT_LIBCOMMON)
+endif ENABLE_SHARED_PRIVATE_LIBS
 cppunittest_SOURCES = $(CPPUNITTESTSRC) $(CPPUNITTESTERSRC)
 
 # Currently nutconf and related codebase causes woes for static analysis
@@ -412,7 +620,7 @@ endif !HAVE_VALGRIND
 
 EXTRA_DIST += upsdrvsvcctl-shutdown-test.py
 
-CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsdrvsvcctl-shutdown-test
+CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-voltage-test upsdrvsvcctl-shutdown-test
 CHECK_LOCAL_TARGETS_PYNUT =
 
 if HAVE_PYTHON3
@@ -431,12 +639,18 @@ $(top_builddir)/clients/upsset.cgi$(EXEEXT): dummy @dotMAKE@
 
 upsset-string-test: $(top_builddir)/clients/upsset.cgi$(EXEEXT)
 	$(AM_V_at)@PYTHON3@ $(srcdir)/upsset-string-test.py '$(abs_top_builddir)/clients/upsset.cgi$(EXEEXT)'
+
+$(top_builddir)/clients/upsimage.cgi$(EXEEXT): dummy @dotMAKE@
+	+@cd $(@D) && $(MAKE) $(AM_MAKEFLAGS) $(@F)
+
+upsimage-voltage-test: $(top_builddir)/clients/upsimage.cgi$(EXEEXT)
+	$(AM_V_at)TMPDIR='$(abs_builddir)' @PYTHON3@ $(srcdir)/upsimage-voltage-test.py '$(abs_top_builddir)/clients/upsimage.cgi$(EXEEXT)'
 else !HAVE_PYTHON3
-upsset-string-test:
+upsset-string-test upsimage-voltage-test:
 	@echo "  SKIP\t$@ : Python 3 was not detected"
 endif !HAVE_PYTHON3
 else !WITH_CGI
-upsset-string-test:
+upsset-string-test upsimage-voltage-test:
 	@echo "  SKIP\t$@ : CGI programs are not enabled"
 endif !WITH_CGI
 

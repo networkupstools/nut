@@ -24,7 +24,7 @@
 
 #include "apc-ats-mib.h"
 
-#define APC_ATS_MIB_VERSION  "0.61"
+#define APC_ATS_MIB_VERSION  "0.62"
 
 #define APC_ATS_SYSOID       ".1.3.6.1.4.1.318.1.3.11"
 #define APC_ATS_OID_MODEL_NAME ".1.3.6.1.4.1.318.1.1.8.1.5.0"
@@ -53,6 +53,12 @@ static info_lkp_t apc_ats_outletgroups_status_info[] = {
 	info_lkp_default(2, ""),	/* lowload */
 	info_lkp_default(3, ""),	/* nearoverload */
 	info_lkp_default(4, "OVER"),	/* overload */
+	info_lkp_sentinel
+};
+
+/* PowerNet uses -1 for unsupported voltage, frequency and bank VA. */
+static info_lkp_t apc_ats_meter_info[] = {
+	info_lkp_default(-1, "N/A"),
 	info_lkp_sentinel
 };
 
@@ -96,13 +102,13 @@ static snmp_info_t apc_ats_mib[] = {
 	/* atsConfigPreferredSource.0 = INTEGER: sourceB(2) */
 	snmp_info_default("input.source.preferred", ST_FLAG_RW, 1, ".1.3.6.1.4.1.318.1.1.8.4.2.0", NULL, SU_FLAG_OK, NULL),
 	/* atsInputVoltage.1.1.1 = INTEGER: 216 */
-	snmp_info_default("input.1.voltage", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.3.1.3.1.1.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("input.1.voltage", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.3.1.3.1.1.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, apc_ats_meter_info),
 	/* atsInputVoltage.2.1.1 = INTEGER: 215 */
-	snmp_info_default("input.2.voltage", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.3.1.3.2.1.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("input.2.voltage", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.3.1.3.2.1.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, apc_ats_meter_info),
 	/* atsInputFrequency.1 = INTEGER: 50 */
-	snmp_info_default("input.1.frequency", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.2.1.4.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("input.1.frequency", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.2.1.4.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, apc_ats_meter_info),
 	/* atsInputFrequency.2 = INTEGER: 50 */
-	snmp_info_default("input.2.frequency", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.2.1.4.2", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("input.2.frequency", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.3.2.1.4.2", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, apc_ats_meter_info),
 	/* atsConfigVoltageSensitivity.0 = INTEGER: high(1) */
 	snmp_info_default("input.sensitivity", ST_FLAG_RW, 1, ".1.3.6.1.4.1.318.1.1.8.4.4.0", NULL, SU_FLAG_OK, &apc_ats_sensitivity_info[0]),
 	/* FIXME: RFC for input.count! */
@@ -111,7 +117,7 @@ static snmp_info_t apc_ats_mib[] = {
 
 	/* Output collection */
 	/* atsOutputFrequency.1 = INTEGER: 50 */
-	snmp_info_default("output.frequency", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.4.2.1.4.1", NULL, SU_FLAG_OK, NULL),
+	snmp_info_default("output.frequency", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.4.2.1.4.1", NULL, SU_FLAG_OK | SU_FLAG_NAINVALID, apc_ats_meter_info),
 	/* Models without the OutputBank table (e.g. AP4452A) only report the
 	 * output phase table; unsupported columns read -1. Keep this entry
 	 * before atsOutputBankOutputVoltage so that the latter, when present,
@@ -151,9 +157,9 @@ static snmp_info_t apc_ats_mib[] = {
 	/* atsOutputBankState.%i = INTEGER: normal(1) */
 	snmp_info_default("outlet.group.%i.status", ST_FLAG_STRING, SU_INFOSIZE, ".1.3.6.1.4.1.318.1.1.8.5.4.5.1.5.%i", NULL, SU_OUTLET_GROUP, &apc_ats_outletgroups_status_info[0]),
 	/* atsOutputBankOutputVoltage.%i = INTEGER: 215 */
-	snmp_info_default("outlet.group.%i.voltage", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.4.5.1.6.%i", NULL, SU_OUTLET_GROUP, NULL),
-	/* atsOutputBankPower.1 = INTEGER: 1883 */
-	snmp_info_default("outlet.group.%i.realpower", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.4.5.1.15.%i", NULL, SU_FLAG_NEGINVALID | SU_OUTLET_GROUP, NULL),
+	snmp_info_default("outlet.group.%i.voltage", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.4.5.1.6.%i", NULL, SU_FLAG_NAINVALID | SU_OUTLET_GROUP, apc_ats_meter_info),
+	/* atsOutputBankPower.1 = INTEGER: 1883 (VA) */
+	snmp_info_default("outlet.group.%i.power", 0, 1, ".1.3.6.1.4.1.318.1.1.8.5.4.5.1.15.%i", NULL, SU_FLAG_NAINVALID | SU_OUTLET_GROUP, apc_ats_meter_info),
 
 #if WITH_UNMAPPED_DATA_POINTS /* FIXME: Remaining data to be processed */
 	/* atsIdentDeviceRating.0 = INTEGER: 32 */

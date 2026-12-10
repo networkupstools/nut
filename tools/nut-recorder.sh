@@ -30,40 +30,68 @@ if [ -z "$1" ]; then
 	echo "$strUsage"
 	exit
 else
-	devName=$1
+	devName="$1"
 fi
 
 if [ -z "$2" ]; then
-	outFile=$DEFAULT_OUTPUT
+	outFile="$DEFAULT_OUTPUT"
 else
-	outFile=$2
+	outFile="$2"
 fi
 
 if [ -z "$3" ]; then
-	pollInterval=$DEFAULT_INTERVAL
+	pollInterval="$DEFAULT_INTERVAL"
 else
-	pollInterval=$3
+	pollInterval="$3"
 fi
 
 # initialize TIMER value
 curTimer=0
+recovering=false
 
 # Test communication with the device
-testResult="`upsc $devName > /dev/null`"
+testResult="`upsc \"$devName\" 2>&1 > /dev/null`"
 if [ $? -gt 0 ]; then
 	echo "$devName: $testResult"
 	exit
 fi
 
 # initialize output file
-echo "# dummy-ups sequence recorded with $0\n"> $outFile
+echo "# dummy-ups sequence recorded with $0\n"> "$outFile"
 
-# initialize data
-upsc $devName >> $outFile
-cp -f $outFile ${TEMP_DIR}/prevDump.tmp
+# Preserve the full alarm description as one quoted sequence-file value.
+quote_alarm() {
+	sed '/^ups\.alarm: / {
+		s/[\\"]/\\&/g
+		s/^ups\.alarm: /ups.alarm: "/
+		s/$/"/
+	}'
+}
+
+# Compare previous and current data collections, see more comments below.
+diff_dumps() {
+	diff --unchanged-line-format=' %L' --old-line-format='-%L' --new-line-format='+%L' "${TEMP_DIR}/prevDump.tmp" "${TEMP_DIR}/curDump.tmp" \
+	| awk '
+		/^ ups\.alarm:/ { retained = substr($0, 2) }
+		/^-ups\.alarm:/ { removed = 1 }
+		/^[+]ups\.alarm:/ { added = 1 }
+		/^[+]ups\.status:/ { status_changed = 1 }
+		/^[+]/ { print substr($0, 2) }
+		END {
+			if (status_changed && retained)
+				print retained
+			else if (removed && !added && !retained)
+				print "ups.alarm:"
+		}' \
+	| quote_alarm
+}
+
+# Keep the last successful upsc snapshot in its original format for diff.
+upsc "$devName" > "${TEMP_DIR}/prevDump.tmp" || exit 1
+quote_alarm < "${TEMP_DIR}/prevDump.tmp" >> "$outFile"
 
 echo "Initial data:\n"
-cat $outFile
+cat "$outFile"
 
 while (true)
 do
@@ -71,30 +99,51 @@ do
 	sleep $pollInterval
 
 	# update the TIMER value
-	curTimer=`expr $curTimer + $pollInterval`
+	curTimer="`expr \"$curTimer\" + \"$pollInterval\"`"
 
 	# dump the current data
-	testResult="`upsc $devName > ${TEMP_DIR}/curDump.tmp`"
+	testResult="`upsc \"$devName\" 2>&1 > \"${TEMP_DIR}/curDump.tmp\"`"
 	if [ $? -gt 0 ]; then
 		echo "$devName: $testResult"
-	#	FIXME: what to do (pause, exit)?
+		recovering=true
+		continue
 	fi
 
-	# do the diff
-	dataDiff="`diff --unchanged-line-format='' --old-line-format='' --new-line-format='%L' ${TEMP_DIR}/prevDump.tmp ${TEMP_DIR}/curDump.tmp`"
+	# On reconnect, upsd can report WAIT before the driver dump is
+	# complete. A device can also report WAIT with real readings.
+	if "$recovering" && grep -Fqx 'ups.status: WAIT' "${TEMP_DIR}/curDump.tmp"; then
+		if ! grep -Eqv '^(ups\.status: WAIT|driver\.state: .*)$' "${TEMP_DIR}/curDump.tmp"; then
+			continue
+		fi
+		# Keep affirmative changes. upsc has no dump-complete marker,
+		# so defer a missing description until a subsequent non-WAIT
+		# snapshot or an explicit alarm value resolves it.
+		if ! grep -q '^ups\.alarm:' "${TEMP_DIR}/curDump.tmp"; then
+			grep '^ups\.alarm:' "${TEMP_DIR}/prevDump.tmp" >> "${TEMP_DIR}/curDump.tmp"
+		else
+			recovering=false
+		fi
+	else
+		recovering=false
+	fi
+
+	# Emit changed values. Repeat an unchanged description on a status change
+	# so playback can distinguish this from a clear in an older recording.
+	# Record a disappearing description explicitly.
+	dataDiff="`diff_dumps`"
 
 	# dump actual, if any
 	if [ ! -z "${dataDiff}" ]; then
 		# dump differences
-		echo "TIMER $curTimer" >> $outFile
-		echo "$dataDiff" >> $outFile
+		echo "TIMER $curTimer" >> "$outFile"
+		printf '%s\n' "$dataDiff" >> "$outFile"
 		# and echo out
 		echo "TIMER $curTimer"
-		echo "$dataDiff"
+		printf '%s\n' "$dataDiff"
 		curTimer=0
 	fi
 
 	# rotate dumps
-	mv ${TEMP_DIR}/curDump.tmp ${TEMP_DIR}/prevDump.tmp
+	mv "${TEMP_DIR}/curDump.tmp" "${TEMP_DIR}/prevDump.tmp"
 
 done
