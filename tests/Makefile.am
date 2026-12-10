@@ -397,7 +397,10 @@ endif !WITH_OPENSSL
 endif WITH_SSL
 endif WITH_SNMP
 
-# Test various aspects of libnutscan:
+# Test various aspects of libnutscan.
+# Note: NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK are so oddly named as to
+# avoid automake warnings about lack of suitably named programs (expected
+# when *FLAGS are in the end of variable name).
 if WITH_NUT_SCANNER
 NUTSCAN_TEST_COMMON_CFLAGS = -I$(top_srcdir)/tools/nut-scanner -I$(top_builddir)/tools/nut-scanner -I$(top_srcdir)/clients -I$(top_builddir)/clients
 
@@ -406,11 +409,11 @@ if WITH_THREADING
 # Compile each scanner's actual admission loop with offline worker probes.
 NUTSCAN_THREADING_TEST_CFLAGS = $(AM_CFLAGS) $(NUTSCAN_TEST_COMMON_CFLAGS) $(LIBIPMI_CFLAGS)
 NUTSCAN_THREADING_TEST_LDADD = $(NUT_LIBCOMMON) $(top_builddir)/tools/nut-scanner/libnutscan.la $(LIBLTDL_LIBS) $(SEMLIBS) $(NETLIBS)
-NUTSCAN_THREADING_TEST_LDFLAGS = $(AM_LDFLAGS)
+NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK = $(AM_LDFLAGS)
 if WITH_SSL
 NUTSCAN_THREADING_TEST_CFLAGS += $(LIBSSL_CFLAGS)
 NUTSCAN_THREADING_TEST_LDADD += $(LIBSSL_LIBS)
-NUTSCAN_THREADING_TEST_LDFLAGS += $(LIBSSL_LDFLAGS_RPATH)
+NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK += $(LIBSSL_LDFLAGS_RPATH)
 endif WITH_SSL
 # Any fixture may pull the SNMP scanner from static libnutscan.
 if WITH_SNMP_STATIC
@@ -421,7 +424,7 @@ TESTS += nutscan-nut-test
 nutscan_nut_test_SOURCES = nutscan-thread-test.c
 nutscan_nut_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=3
 nutscan_nut_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
-nutscan_nut_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_nut_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
 nutscan_nut_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 
 if WITH_SNMP
@@ -433,7 +436,7 @@ TESTS += nutscan-snmp-test
 nutscan_snmp_test_SOURCES = nutscan-thread-test.c
 nutscan_snmp_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNETSNMP_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=1
 nutscan_snmp_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
-nutscan_snmp_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_snmp_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
 nutscan_snmp_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_snmp.c $(top_builddir)/tools/nut-scanner/nutscan-snmp.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_SNMP
 
@@ -442,7 +445,7 @@ TESTS += nutscan-ipmi-test
 nutscan_ipmi_test_SOURCES = nutscan-thread-test.c
 nutscan_ipmi_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=2
 nutscan_ipmi_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
-nutscan_ipmi_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_ipmi_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
 nutscan_ipmi_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_IPMI
 
@@ -451,7 +454,7 @@ TESTS += nutscan-xml-test
 nutscan_xml_test_SOURCES = nutscan-thread-test.c
 nutscan_xml_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNEON_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=4
 nutscan_xml_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
-nutscan_xml_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS)
+nutscan_xml_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
 nutscan_xml_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_NEON
 endif WITH_THREADING
