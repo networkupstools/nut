@@ -23,6 +23,8 @@
 #ifndef NUT_STR_H_SEEN
 #define NUT_STR_H_SEEN 1
 
+#include "nut_stdint.h"
+
 #ifdef __cplusplus
 /* *INDENT-OFF* */
 extern "C" {
@@ -108,12 +110,16 @@ int	str_is_double_strict(const char *string, const int base);
  *   - short, int, long: strtol()'s restrictions apply,
  *   - ushort, uint, ulong: strtoul()'s restrictions apply, plus:
  *     - plus ('+') and minus ('-') signs (and hence negative values) are not supported,
+ *   - int64: strtol()'s restrictions apply,
+ *   - uint64: strtoul()'s restrictions apply, plus:
+ *     - plus ('+') and minus ('-') signs (and hence negative values) are not supported,
  *   - double: strtod()'s restrictions apply, plus:
  *     - infinity and nan are not supported,
  *     - radix character (decimal point character) must be a period ('.');
  * - *number*: a pointer to a <type> that will be filled upon execution;
  * - *base*: the base the string must conform to,
- *   - short, ushort, int, uint, long, ulong: acceptable values as in strtol()/strtoul(),
+ *   - short, ushort, int, uint, long, ulong, int64, uint64: acceptable values
+ *     as in strtol()/strtoul(),
  *   - double: 0 for auto-select, 10 or 16.
  * On success, return 1 with *number* being the result of the conversion of *string*.
  * On failure, return 0 with *number* being 0 and errno set to:
@@ -132,6 +138,10 @@ int	str_to_long(const char *string, long *number, const int base);
 int	str_to_long_strict(const char *string, long *number, const int base);
 int	str_to_ulong(const char *string, unsigned long *number, const int base);
 int	str_to_ulong_strict(const char *string, unsigned long *number, const int base);
+int	str_to_int64(const char *string, int64_t *number, const int base);
+int	str_to_int64_strict(const char *string, int64_t *number, const int base);
+int	str_to_uint64(const char *string, uint64_t *number, const int base);
+int	str_to_uint64_strict(const char *string, uint64_t *number, const int base);
 int	str_to_double(const char *string, double *number, const int base);
 int	str_to_double_strict(const char *string, double *number, const int base);
 
