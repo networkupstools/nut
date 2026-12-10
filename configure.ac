@@ -211,6 +211,41 @@ NUT_ARG_ENABLE([configure-debug],
     [Request that this run of the configure script reports more details about values it discovered, primarily for developer troubleshooting],
     [no])
 
+NUT_ARG_ENABLE([configure-core-dump],
+    [Request that this run of the configure script allows or suppresses generation of core dump files for failed test programs, primarily for developer troubleshooting],
+    [no])
+AS_CASE([x"${nut_enable_configure_core_dump}"],
+    [xno],
+        [AC_MSG_NOTICE([Setting ulimit for core files from this configure script and its descendant processes to 0])
+         ulimit -c 0 || true],
+    [xyes],
+        [AC_MSG_NOTICE([Setting ulimit for core files from this configure script and its descendant processes to unlimited (or a large number)])
+         dnl Numeric values on different platforms may vary, e.g. "blocks" (512 byte) or "KiB"
+         ulimit -c unlimited \
+         || ulimit -c 131072 \
+         || true],
+    [dnl "auto" etc.
+     AS_IF([test x"${nut_enable_configure_debug}" = xyes], [
+        AC_MSG_NOTICE([Not changing ulimit for core files from this configure script and its descendant processes])
+     ])
+    ]
+)
+AS_IF([test x"${nut_enable_configure_debug}" = xyes], [
+    AS_IF([ulimit -a && test -x /bin/sleep], [
+        AC_MSG_CHECKING([if core file creation/suppression works])
+        /bin/sleep 3 &
+        PID_SLEEP=$!
+        AS_IF([test 0 -lt "${PID_SLEEP}" 2>/dev/null], [
+            sleep 1
+            kill -11 "${PID_SLEEP}"
+            AC_MSG_NOTICE([You can now check if a core file for '/bin/sleep' (PID ${PID_SLEEP}) appeared somewhere in the system?])
+        ],[
+            AC_MSG_NOTICE([Could not detect the PID for test program, can't induce a fault in it])
+        ])
+        wait
+    ])
+])
+
 dnl Further below we shuffle variants of these values possibly stripped of
 dnl warnings or with added further values. Here we save the most-original copy
 dnl so it can be passed e.g. to "make distcheck" the way the caller intended.
@@ -1343,6 +1378,26 @@ AC_CHECK_DECLS(realpath, [], [],
 # include <stdlib.h>
 #endif
 ])
+
+dnl arc4random_buf() for nut_random_bytes(): BSDs, macOS, illumos,
+dnl glibc 2.36+, musl 1.2.? and so on. Both checks, as with strict
+dnl C standard modes the function may link but not be declared.
+AC_CHECK_DECLS(arc4random_buf, [], [],
+[#ifdef HAVE_STDLIB_H
+# include <stdlib.h>
+#endif
+])
+AC_CHECK_FUNCS(arc4random_buf)
+
+dnl getrandom() for nut_random_bytes() where arc4random_buf() is missing:
+dnl Linux with glibc 2.25 to 2.35 (and before that, /dev/urandom).
+AC_CHECK_HEADERS_ONCE([sys/random.h])
+AC_CHECK_DECLS(getrandom, [], [],
+[#ifdef HAVE_SYS_RANDOM_H
+# include <sys/random.h>
+#endif
+])
+AC_CHECK_FUNCS(getrandom)
 
 AC_CHECK_HEADER([signal.h],
     [AC_DEFINE([HAVE_SIGNAL_H], [1],
@@ -4803,6 +4858,13 @@ AM_CONDITIONAL(ENABLE_SHARED_PRIVATE_LIBS, test "${nut_enable_shared_private_lib
 NUT_REPORT_FEATURE([dynamically link to NUT common libraries instead of copying needed bits into each binary], [${nut_enable_shared_private_libs}], [],
 					[ENABLE_SHARED_PRIVATE_LIBS], [Define to dynamically link to NUT common libraries instead of copying needed bits into each binary])
 
+LIBNUTPRIVATE_COMMON_ALL=""
+LIBNUTPRIVATE_COMMON_CLIENT=""
+if test "${nut_enable_shared_private_libs}" = "yes"; then
+	LIBNUTPRIVATE_COMMON_ALL="-lnutprivate-${NUT_SOURCE_GITREV_SEMVER_UNDERSCORES}-common-all"
+	LIBNUTPRIVATE_COMMON_CLIENT="-lnutprivate-${NUT_SOURCE_GITREV_SEMVER_UNDERSCORES}-common-client"
+fi
+
 dnl ----------------------------------------------------------------------
 dnl checks related to MS Windows support (MingW)
 
@@ -5735,6 +5797,7 @@ return res ? 0 : 1;
         AS_CASE([$CXXFLAGS],
             [*-std=*++*], [AC_MSG_WARN([You have a C++ standard version explicitly required in CXXFLAGS... The CPPUNIT build test failed, and some of its releases used auto_ptr which is deprecated since C++14 and removed in e.g. clang since C++17])]
         )
+        AC_MSG_WARN([On some platforms libcppunit is built with different ABI settings (e.g. C++ LLVM/CLANG vs. GCC output) causing linker errors with one compiler family but not the other; bring it up with your OS distribution])
      ])
      CXXFLAGS="$my_CXXFLAGS"
      LDFLAGS="$my_LDFLAGS"
@@ -5884,6 +5947,30 @@ fi
 AM_CONDITIONAL(WITH_HOTPLUG, test -n "${hotplugdir}")
 
 dnl Note: initial udevdir value, empty or not, was determined far above
+dnl Match config.status input lookup when reconfiguring a separate build tree.
+udev_rules_in="scripts/udev/nut-usbups.rules.in"
+udev_rules_template="${udev_rules_in}"
+AS_IF([test ! -f "${udev_rules_template}"],
+	[udev_rules_template="${srcdir}/${udev_rules_in}"])
+
+AC_MSG_CHECKING([whether to generate scripts/udev/nut-usbups.rules])
+have_udev_rules=no
+if test -s "${udev_rules_template}" && test ! -f "${udev_rules_template}.AUTOGEN_WITHOUT"; then
+	if test ! -f "${srcdir}/${udev_rules_in}.AUTOGEN_WITHOUT"; then
+		have_udev_rules=yes
+	else
+		dnl Older builds could copy a marked source template without its marker.
+		dnl A separately regenerated build input can differ from that stale copy.
+		udev_rules_cmp=0
+		cmp -s "${udev_rules_template}" "${srcdir}/${udev_rules_in}" || udev_rules_cmp=$?
+		if test "${udev_rules_cmp}" = 1; then
+			have_udev_rules=yes
+		fi
+	fi
+fi
+AS_IF([test "${have_udev_rules}" = yes], [AC_CONFIG_FILES([scripts/udev/nut-usbups.rules])])
+AC_MSG_RESULT([${have_udev_rules}])
+
 AC_MSG_CHECKING(whether to install udev rules)
 NUT_ARG_WITH([udev-dir], [(DIRPATH|yes|no|auto)], [Whether/where to install udev rules, typically /lib/udev or /etc/udev], [auto])
 
@@ -5893,14 +5980,14 @@ AS_CASE([${nut_with_udev_dir}],
 			AC_MSG_RESULT(no)
 			AC_MSG_ERROR([udev directory requested but not found])
 		 fi
-		 if test "${nut_with_usb}" = yes && test ! -s scripts/udev/nut-usbups.rules.in ; then
+		 if test "${nut_with_usb}" = yes && test "${have_udev_rules}" = no ; then
 			AC_MSG_RESULT(no)
-			AC_MSG_ERROR([udev directory and USB driver support requested but a non-trivial scripts/udev/nut-usbups.rules.in was not provided by autogen.sh or dist archive])
+			AC_MSG_ERROR([udev directory and USB driver support requested but scripts/udev/nut-usbups.rules.in is missing, empty or disabled by autogen.sh])
 		 fi
 		],
 	[auto],
-		[if test "${nut_with_usb}" = yes && test ! -s scripts/udev/nut-usbups.rules.in ; then
-			AC_MSG_WARN([udev directory skipped because a non-trivial scripts/udev/nut-usbups.rules.in was not provided by autogen.sh or dist archive])
+		[if test "${nut_with_usb}" = yes && test "${have_udev_rules}" = no ; then
+			AC_MSG_WARN([udev directory skipped because scripts/udev/nut-usbups.rules.in is missing, empty or disabled by autogen.sh])
 			udevdir=""
 		 fi
 		],
@@ -5914,7 +6001,6 @@ else
 	AC_MSG_RESULT(no)
 fi
 AM_CONDITIONAL(WITH_UDEV, test -n "${udevdir}")
-
 
 dnl FreeBSD devd support
 dnl Note: initial udevdir value, empty or not, was determined far above
@@ -6428,6 +6514,8 @@ AC_SUBST(NUT_SOURCE_GITREV_IS_PRERELEASE)
 AC_SUBST(NUT_SOURCE_GITREV_SEMVER)
 AC_SUBST(NUT_SOURCE_GITREV_SEMVER_COLONS)
 AC_SUBST(NUT_SOURCE_GITREV_SEMVER_UNDERSCORES)
+AC_SUBST(LIBNUTPRIVATE_COMMON_ALL)
+AC_SUBST(LIBNUTPRIVATE_COMMON_CLIENT)
 AC_SUBST(NUT_SOURCE_GITREV_NUMERIC)
 AC_SUBST(NUT_SOURCE_GITREV_NUMERIC_COLONS)
 AC_SUBST(NUT_SOURCE_GITREV_NUMERIC_UNDERSCORES)
@@ -6444,6 +6532,7 @@ AC_SUBST(LIBGIO_CFLAGS)
 AC_SUBST(LIBGIO_LIBS)
 AC_SUBST(LIBNETSNMP_CFLAGS)
 AC_SUBST(LIBNETSNMP_LIBS)
+AC_SUBST(LIBNETSNMP_LIBS_EXEC)
 AC_SUBST(LIBREGEX_LIBS)
 AC_SUBST(LIBUSB_CFLAGS)
 AC_SUBST(LIBUSB_LIBS)
@@ -7520,7 +7609,6 @@ dnl ---------------------------------------------------------------------
 AC_MSG_NOTICE([Generating templated script files whose templates might have been generated (or not) by autogen.sh calling our helper scripts])
 m4_foreach_w([SCRIPTFILE], [
  scripts/augeas/nutupsconf.aug
- scripts/udev/nut-usbups.rules
  scripts/devd/nut-usb.conf
 ], [
 	AC_MSG_CHECKING([whether to generate SCRIPTFILE])
