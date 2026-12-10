@@ -1250,6 +1250,11 @@ https://github.com/networkupstools/nut/milestone/13
         IDs of driver socket queries: they came from a `rand()` that was
         never seeded, so on most systems every start of `upsd` handed out
         the same sequence of IDs.
+    * Added 64-bit string conversion helpers `str_to_int64()` and
+      `str_to_uint64()` (with `_strict` variants), now used by `apc_modbus`
+      and `apcmicrolink` to fix their strict C89 builds, where the standard
+      library may not declare the matching conversion functions.
+      [issue #3583, PR #3929]
 
  - NUT client libraries:
     * `PyNUTClient`: fixed parsing of escaped descriptions and values in
