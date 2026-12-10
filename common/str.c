@@ -640,9 +640,7 @@ static int str_parse_uint64_strict_internal(const char *string,
 
 	if (base == 0) {
 		if (ptr[0] == '0' && (ptr[1] == 'x' || ptr[1] == 'X')
-		&& ((ptr[2] >= '0' && ptr[2] <= '9')
-		|| (ptr[2] >= 'a' && ptr[2] <= 'f')
-		|| (ptr[2] >= 'A' && ptr[2] <= 'F'))) {
+		&& isxdigit((unsigned char)ptr[2])) {
 			actual_base = 16;
 			ptr += 2;
 		} else if (ptr[0] == '0') {
@@ -654,9 +652,7 @@ static int str_parse_uint64_strict_internal(const char *string,
 		actual_base = base;
 		if (actual_base == 16 && ptr[0] == '0'
 		&& (ptr[1] == 'x' || ptr[1] == 'X')
-		&& ((ptr[2] >= '0' && ptr[2] <= '9')
-		|| (ptr[2] >= 'a' && ptr[2] <= 'f')
-		|| (ptr[2] >= 'A' && ptr[2] <= 'F'))) {
+		&& isxdigit((unsigned char)ptr[2])) {
 			ptr += 2;
 		}
 	}
