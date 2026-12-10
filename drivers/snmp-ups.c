@@ -183,7 +183,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.42"
+#define DRIVER_VERSION	"1.43"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -1541,11 +1541,20 @@ bool_t nut_snmp_get_str(const char *OID, char *buf, size_t buf_len, info_lkp_t *
 	if (pdu == NULL)
 		return FALSE;
 
-	ret = decode_str(pdu,buf,buf_len,oid2info);
-
-	if(ret == FALSE) {
-		upsdebugx(2, "[%s] unhandled ASN 0x%x received from %s",
-			upsname?upsname:device_name, pdu->variables->type, OID);
+	/* hwUpsDevicePowerRating is an INTEGER enumeration. A UPS2000
+	 * can return its capacity as a Gauge32 with the same numeric value
+	 * as an unrelated enumeration (e.g. 10 on a 10 kVA unit). */
+	if (oid2info && pdu->variables->type != ASN_INTEGER
+	&& !strcmp(OID, HUAWEI_OID_POWER_RATING)) {
+		upsdebugx(2, "[%s] ignoring Huawei power rating with ASN type 0x%x (expected INTEGER)",
+			upsname?upsname:device_name, pdu->variables->type);
+		ret = FALSE;
+	} else {
+		ret = decode_str(pdu,buf,buf_len,oid2info);
+		if (ret == FALSE) {
+			upsdebugx(2, "[%s] unhandled ASN 0x%x received from %s",
+				upsname?upsname:device_name, pdu->variables->type, OID);
+		}
 	}
 
 	snmp_free_pdu(pdu);
@@ -1601,7 +1610,7 @@ bool_t nut_snmp_get_oid(const char *OID, char *buf, size_t buf_len)
 	return ret;
 }
 
-static bool_t do_nut_snmp_get_int(const char *OID, long *pval, int log_unhandled_loudly)
+static bool_t do_nut_snmp_get_int(const char *OID, long *pval, int log_unhandled_loudly, unsigned char *asn_type)
 {
 	char tmp_buf[SU_LARGEBUF];
 	struct snmp_pdu *pdu;
@@ -1613,6 +1622,9 @@ static bool_t do_nut_snmp_get_int(const char *OID, long *pval, int log_unhandled
 	pdu = do_nut_snmp_get(OID, log_unhandled_loudly);
 	if (pdu == NULL)
 		return FALSE;
+
+	if (asn_type != NULL)
+		*asn_type = pdu->variables->type;
 
 	switch (pdu->variables->type) {
 	case ASN_OCTET_STR:
@@ -1636,7 +1648,7 @@ static bool_t do_nut_snmp_get_int(const char *OID, long *pval, int log_unhandled
 		snprint_objid (tmp_buf, sizeof(tmp_buf), pdu->variables->val.objid, pdu->variables->val_len / sizeof(oid));
 		upsdebugx(2, "Received an OID value: %s", tmp_buf);
 		/* Try to get the value of the pointed OID, quietly */
-		if (do_nut_snmp_get_int(tmp_buf, &value, 0) == FALSE) {
+		if (do_nut_snmp_get_int(tmp_buf, &value, 0, NULL) == FALSE) {
 			char	*oid_leaf;
 			upsdebugx(3, "Failed to retrieve OID value, using fallback");
 			/* Otherwise return the last part of the returned OID (ex: 1.2.3 => 3) */
@@ -1672,7 +1684,7 @@ static bool_t do_nut_snmp_get_int(const char *OID, long *pval, int log_unhandled
 
 bool_t nut_snmp_get_int(const char *OID, long *pval)
 {
-	return do_nut_snmp_get_int(OID, pval, 1);
+	return do_nut_snmp_get_int(OID, pval, 1, NULL);
 }
 
 #ifndef SNMP_UPS_SETOID_TEST
@@ -1919,6 +1931,15 @@ void su_setinfo(snmp_info_t *su_info_p, const char *value)
 	if ((strcasecmp(su_info_p->info_type, "ups.status"))
 	&&  (strcasecmp(strrchr(su_info_p->info_type, '.'), ".alarm"))
 	) {
+		/* A numeric lookup can identify an unavailable reading before scaling.
+		 * Withdraw the previous reading and keep polling for its return. */
+		if ((su_info_p->flags & SU_FLAG_NAINVALID)
+		&& !(su_info_p->info_flags & ST_FLAG_STRING)
+		&& value != NULL && !strcmp(value, "N/A")) {
+			dstate_delinfo(info_type);
+			return;
+		}
+
 		if (value != NULL)
 			dstate_setinfo(info_type, "%s", value);
 		else if (su_info_p->dfl != NULL)
@@ -3855,10 +3876,11 @@ bool_t su_ups_get(snmp_info_t *su_info_p)
 			}
 		}
 	} else {
+		unsigned char asn_type = 0;
 		upsdebugx(2, "%s: requesting nut_snmp_get_int(), "
 			"with%s daisy template originally",
 			__func__, (format_char!=NULL ? "" : "out"));
-		status = nut_snmp_get_int(su_info_p->OID, &value);
+		status = do_nut_snmp_get_int(su_info_p->OID, &value, 1, &asn_type);
 		if (status == TRUE) {
 			if ((su_info_p->flags&SU_FLAG_NEGINVALID && value<0)
 				|| (su_info_p->flags&SU_FLAG_ZEROINVALID && value==0)) {
@@ -3870,8 +3892,12 @@ bool_t su_ups_get(snmp_info_t *su_info_p)
 				free_info(tmp_info_p);
 				return FALSE;
 			}
-			/* Check if there is a value to be looked up */
-			if ((strValue = su_find_infoval(su_info_p->oid2info, &value)) != NULL)
+			/* Some Unsigned32 sensors return all bits set when unavailable.
+			 * Net-SNMP carries the 32-bit value in a native long. */
+			if ((su_info_p->flags & SU_FLAG_NAINVALID) && !su_info_p->oid2info
+			&& asn_type == ASN_GAUGE && (uint32_t)value == UINT32_MAX)
+				snprintf(buf, sizeof(buf), "N/A");
+			else if ((strValue = su_find_infoval(su_info_p->oid2info, &value)) != NULL)
 				snprintf(buf, sizeof(buf), "%s", strValue);
 			else {
 				/* Check if there is a need to publish decimal too,
