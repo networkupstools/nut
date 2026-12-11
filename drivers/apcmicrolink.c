@@ -1636,13 +1636,9 @@ static int microlink_parse_fixed_point_value(const microlink_desc_value_map_t *e
 	}
 
 	if (entry->bin_point == 0U) {
-		long long parsed = strtoll(val, &endptr, 10);
-
-		if (endptr == val || *endptr != '\0') {
+		if (!str_to_int64_strict(val, &raw, 10)) {
 			return 0;
 		}
-
-		raw = (int64_t)parsed;
 	} else {
 		double numeric = strtod(val, &endptr);
 		double scaled;
@@ -1727,16 +1723,13 @@ static int microlink_parse_descriptor_hex_value(const char *val, size_t size,
 	unsigned char *payload)
 {
 	uint64_t raw;
-	char *endptr = NULL;
 	size_t i;
 
 	if (val == NULL || payload == NULL || size == 0 || size > 8) {
 		return 0;
 	}
 
-	errno = 0;
-	raw = strtoull(val, &endptr, 16);
-	if (endptr == val || *endptr != '\0' || errno > 0
+	if (!str_to_uint64_strict(val, &raw, 16)
 	 || raw > microlink_max_unsigned_for_size(size)) {
 		return 0;
 	}
@@ -1852,7 +1845,7 @@ static int microlink_parse_descriptor_map_value(const microlink_desc_value_map_t
 	const char *val, size_t size, unsigned char *payload)
 {
 	int64_t raw = 0;
-	char *endptr = NULL;
+	uint64_t unsigned_raw;
 	size_t i;
 
 	if (entry == NULL || val == NULL || payload == NULL) {
@@ -1861,13 +1854,14 @@ static int microlink_parse_descriptor_map_value(const microlink_desc_value_map_t
 
 	if (!microlink_lookup_value_map(entry->map, val, &raw)) {
 		if (entry->type == MLINK_DESC_ENUM_MAP) {
-			raw = (int64_t)strtoll(val, &endptr, 0);
+			if (!str_to_int64_strict(val, &raw, 0)) {
+				return 0;
+			}
 		} else {
-			raw = (int64_t)strtoull(val, &endptr, 0);
-		}
-
-		if (endptr == val || *endptr != '\0') {
-			return 0;
+			if (!str_to_uint64_strict(val, &unsigned_raw, 0)) {
+				return 0;
+			}
+			raw = (int64_t)unsigned_raw;
 		}
 	}
 

@@ -601,6 +601,205 @@ int	str_to_ulong_strict(const char *string, unsigned long *number, const int bas
 	return 1;
 }
 
+/* Accumulate in uint64_t so conversion does not depend on the width of long. */
+static int str_parse_uint64_strict_internal(const char *string,
+	uint64_t *magnitude, int *negative, const int base, const int allow_sign)
+{
+	const char *ptr, *digits;
+	uint64_t limit;
+	unsigned int digit;
+	int actual_base, overflow;
+
+	*magnitude = 0;
+	*negative = 0;
+
+	if (
+		string == NULL ||
+		*string == '\0' ||
+		isspace((unsigned char)*string)
+	) {
+		errno = EINVAL;
+		return 0;
+	}
+
+	errno = 0;
+	if (base != 0 && (base < 2 || base > 36)) {
+		errno = EINVAL;
+		return 0;
+	}
+
+	ptr = string;
+	if (*ptr == '+' || *ptr == '-') {
+		if (!allow_sign) {
+			errno = EINVAL;
+			return 0;
+		}
+		*negative = (*ptr == '-');
+		ptr++;
+	}
+
+	if (base == 0) {
+		if (ptr[0] == '0' && (ptr[1] == 'x' || ptr[1] == 'X')
+		&& isxdigit((unsigned char)ptr[2])) {
+			actual_base = 16;
+			ptr += 2;
+		} else if (ptr[0] == '0') {
+			actual_base = 8;
+		} else {
+			actual_base = 10;
+		}
+	} else {
+		actual_base = base;
+		if (actual_base == 16 && ptr[0] == '0'
+		&& (ptr[1] == 'x' || ptr[1] == 'X')
+		&& isxdigit((unsigned char)ptr[2])) {
+			ptr += 2;
+		}
+	}
+	digits = ptr;
+
+	limit = (uint64_t)-1;
+	if (allow_sign) {
+		limit >>= 1;
+		if (*negative) {
+			limit++;
+		}
+	}
+
+	overflow = 0;
+	while (*ptr != '\0') {
+		if (*ptr >= '0' && *ptr <= '9') {
+			digit = (unsigned int)(*ptr - '0');
+		} else if (*ptr >= 'a' && *ptr <= 'z') {
+			digit = (unsigned int)(*ptr - 'a') + 10U;
+		} else if (*ptr >= 'A' && *ptr <= 'Z') {
+			digit = (unsigned int)(*ptr - 'A') + 10U;
+		} else {
+			break;
+		}
+
+		if (digit >= (unsigned int)actual_base) {
+			break;
+		}
+
+		if (!overflow) {
+			if ((uint64_t)digit > limit
+			|| *magnitude > (limit - digit) / (unsigned int)actual_base) {
+				overflow = 1;
+			} else {
+				*magnitude = (*magnitude * (unsigned int)actual_base) + digit;
+			}
+		}
+		ptr++;
+	}
+
+	if (ptr == digits || *ptr != '\0') {
+		errno = EINVAL;
+		return 0;
+	}
+
+	if (overflow) {
+		errno = ERANGE;
+		return 0;
+	}
+
+	return 1;
+}
+
+int	str_to_int64(const char *string, int64_t *number, const int base)
+{
+	char	*str;
+
+	*number = 0;
+
+	if (
+		string == NULL ||
+		*string == '\0'
+	) {
+		errno = EINVAL;
+		return 0;
+	}
+
+	str = strdup(string);
+	if (str == NULL)
+		return 0;
+
+	str_trim_space(str);
+
+	if (!str_to_int64_strict(str, number, base)) {
+		free(str);
+		return 0;
+	}
+
+	free(str);
+	return 1;
+}
+
+int	str_to_int64_strict(const char *string, int64_t *number, const int base)
+{
+	uint64_t magnitude;
+	int negative;
+
+	*number = 0;
+	if (!str_parse_uint64_strict_internal(string, &magnitude, &negative, base, 1)) {
+		return 0;
+	}
+
+	if (negative) {
+		if (magnitude != 0) {
+			/* Form the minimum value without negating it directly. */
+			*number = -((int64_t)(magnitude - 1U)) - 1;
+		}
+	} else {
+		*number = (int64_t)magnitude;
+	}
+
+	return 1;
+}
+
+int	str_to_uint64(const char *string, uint64_t *number, const int base)
+{
+	char	*str;
+
+	*number = 0;
+
+	if (
+		string == NULL ||
+		*string == '\0'
+	) {
+		errno = EINVAL;
+		return 0;
+	}
+
+	str = strdup(string);
+	if (str == NULL)
+		return 0;
+
+	str_trim_space(str);
+
+	if (!str_to_uint64_strict(str, number, base)) {
+		free(str);
+		return 0;
+	}
+
+	free(str);
+	return 1;
+}
+
+int	str_to_uint64_strict(const char *string, uint64_t *number, const int base)
+{
+	uint64_t magnitude;
+	int negative;
+
+	*number = 0;
+	if (!str_parse_uint64_strict_internal(string, &magnitude, &negative, base, 0)) {
+		return 0;
+	}
+
+	*number = magnitude;
+	return 1;
+}
+
 int	str_to_double(const char *string, double *number, const int base)
 {
 	char	*str;
