@@ -391,6 +391,9 @@
 "Dynex"	"ups"	"1"	"975AVR"	""	"genericups upstype=7"
 "Dynex"	"ups"	"3"	"DX-800U"	"USB"	"usbhid-ups"
 
+"EB Elettronica"	"ups"	"2"	"EBK PRO 1-3K"	"RS232"	"nutdrv_qx protocol=ebkpro"
+"EB Elettronica"	"ups"	"2"	"EBK PRO 1-3K"	"USB MEC0003"	"nutdrv_qx port=auto vendorid=0001 productid=0000 product=MEC0003 protocol=ebkpro subdriver=ebkpro langid_fix=0x0409 noscanlangid"
+
 "Eaton"	"ups"	"5"	"3S"	"USB"	"usbhid-ups"
 "Eaton"	"ups"	"5"	"Protection Station 500/650/800 VA"	"USB"	"usbhid-ups"
 "Eaton"	"ups"	"5"	"Ellipse ECO 650/800/1200/1600 VA"	"USB"	"usbhid-ups"
