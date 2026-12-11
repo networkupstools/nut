@@ -5233,6 +5233,9 @@ testgroup_sandbox_certificate_validity() {
         fi
     fi
 
+    # Needed to grep the strings we want from validity-server.log
+    NUT_DEBUG_LEVEL_UPSD_VALIDITY_MESSAGES=5
+
     # No driver is needed to list the configured UPSes.
     # Each invocation is a new process and cannot reuse a TLS session.
     generatecfg_upsd_nodev
@@ -5241,7 +5244,7 @@ testgroup_sandbox_certificate_validity() {
     generatecfg_upsd_add_SSL
     generatecfg_nutauth
 
-    # Takes care of NUT_DEBUG_LEVEL_UPSD if present
+    NUT_DEBUG_LEVEL_UPSD="${NUT_DEBUG_LEVEL_UPSD_VALIDITY_MESSAGES}" \
     upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
         || die "Could not start validity test server"
 
@@ -5327,7 +5330,7 @@ testgroup_sandbox_certificate_validity() {
             generatecfg_upsd_add_SSL
             generatecfg_nutauth
 
-            # Takes care of NUT_DEBUG_LEVEL_UPSD if present
+            NUT_DEBUG_LEVEL_UPSD="${NUT_DEBUG_LEVEL_UPSD_VALIDITY_MESSAGES}" \
             upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
                 || die "Could not start validity test server"
 
