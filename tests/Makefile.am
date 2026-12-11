@@ -72,11 +72,8 @@ $(top_builddir)/common/libcommon.la $(top_builddir)/common/libcommonclient.la: $
 # Finish one library before the other can rebuild those objects.
 $(top_builddir)/common/libcommon.la: $(top_builddir)/common/libcommonclient.la
 $(top_builddir)/common/libcommonversion.la: $(top_builddir)/include/nut_version.h
-$(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la
+$(top_builddir)/clients/libupsclient-version.h: $(top_builddir)/clients/libupsclient.la $(top_builddir)/include/nut_version.h
 $(top_builddir)/clients/libnutclientstub.la: $(top_builddir)/clients/libnutclient.la
-
-# Some of our tests below may build libnutscan; that compilation would require a generated header:
-$(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
 
 if ENABLE_SHARED_PRIVATE_LIBS
 
@@ -113,7 +110,9 @@ NUT_LIBCOMMON = $(top_builddir)/common/libcommon.la
 
 endif !ENABLE_SHARED_PRIVATE_LIBS
 
-$(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la
+# Some of our tests below may build libnutscan; that compilation would require a generated header:
+$(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
+$(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la $(top_builddir)/clients/libupsclient-version.h
 
 TESTS += test_cgilib
 test_cgilib_SOURCES = test_cgilib.c
