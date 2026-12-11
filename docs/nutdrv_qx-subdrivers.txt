@@ -281,6 +281,8 @@ The driver will run a so-called +QX_WALKMODE_INIT+ in +initinfo+ walking through
 From then on it'll run a so-called +QX_WALKMODE_QUICK_UPDATE+ just to see if the UPS is still there and then it'll do a so-called +QX_WALKMODE_FULL_UPDATE+ to update all the vars.
 
 If there's a problem with a var in +QX_WALKMODE_INIT+, the driver will automagically set +QX_FLAG_SKIP+ on it and then it'll skip that item in +QX_WALKMODE_QUICK_UPDATE+/+QX_WALKMODE_FULL_UPDATE+, provided that the item has not the flag +QX_FLAG_QUICK_POLL+ set, in that case the driver will set +datastale+.
+
+A query which got no answer at all (e.g. it timed out) does not tell that the UPS does not support it, though: if the UPS answered the same command for another item in +QX_WALKMODE_INIT+, the driver does not skip the item but polls it again in +QX_WALKMODE_FULL_UPDATE+ (even if it has +QX_FLAG_STATIC+ or +QX_FLAG_SEMI_STATIC+ set) until it gets a value.
 ====
 --
 

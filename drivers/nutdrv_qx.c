@@ -58,7 +58,7 @@
 #	define DRIVER_NAME	"Generic Q* Serial driver"
 #endif	/* QX_USB */
 
-#define DRIVER_VERSION	"0.58"
+#define DRIVER_VERSION	"0.59"
 
 #ifdef QX_SERIAL
 #	include "serial.h"
@@ -172,10 +172,19 @@ static struct {
 } previous_item = { "", "" };	/* Hold the values of the item processed just before the actual one */
 
 
+/* Commands the UPS answered during QX_WALKMODE_INIT */
+typedef struct {
+	const char	**commands;
+	size_t	count;
+	size_t	size;
+} qx_answered_t;
+
 /* == Support functions == */
 static int	subdriver_matcher(void);
 static ssize_t	qx_command(const char *cmd, size_t cmdlen, char *buf, size_t buflen);
 static int	qx_process_answer(item_t *item, const size_t len); /* returns just 0 or -1 */
+static void	qx_init_note_answered(qx_answered_t *answered, const char *command);
+static void	qx_init_skip_unanswered(qx_answered_t *answered);
 static bool_t	qx_ups_walk(walkmode_t mode);
 static void	ups_status_set(void);
 static void	ups_alarm_set(void);
@@ -4833,11 +4842,69 @@ static void	qx_set_var(item_t *item)
 	}
 }
 
+/* Remember that the UPS answered command during QX_WALKMODE_INIT. */
+static void	qx_init_note_answered(qx_answered_t *answered, const char *command)
+{
+	size_t	i;
+
+	if (command == NULL)
+		return;
+
+	for (i = 0; i < answered->count; i++) {
+		if (!strcasecmp(answered->commands[i], command))
+			return;
+	}
+
+	if (answered->count == answered->size) {
+		answered->size = answered->size ? 2 * answered->size : 8;
+		answered->commands = (const char **)xrealloc(answered->commands,
+			answered->size * sizeof(*answered->commands));
+	}
+
+	answered->commands[answered->count++] = command;
+}
+
+/* At the end of QX_WALKMODE_INIT, skip from now on the items whose query got
+ * no answer, as any other item which failed, unless the UPS answered the same
+ * command for another item: then the failure was transient (e.g. a USB
+ * timeout), so they keep QX_FLAG_UNANSWERED and are polled again. */
+static void	qx_init_skip_unanswered(qx_answered_t *answered)
+{
+	item_t	*item;
+	size_t	i;
+
+	for (item = subdriver->qx2nut; item->info_type != NULL; item++) {
+
+		if (!(item->qxflags & QX_FLAG_UNANSWERED))
+			continue;
+
+		for (i = 0; i < answered->count; i++) {
+			if (!strcasecmp(answered->commands[i], item->command))
+				break;
+		}
+
+		if (i < answered->count) {
+			upsdebugx(2, "%s: %s got no answer, but the UPS answered its command: will poll it again",
+				__func__, item->info_type);
+			continue;
+		}
+
+		item->qxflags &= ~QX_FLAG_UNANSWERED;
+		item->qxflags |= QX_FLAG_SKIP;
+	}
+
+	free(answered->commands);
+	answered->commands = NULL;
+	answered->count = 0;
+	answered->size = 0;
+}
+
 /* Walk UPS variables and set elements of the qx2nut array. */
 static bool_t	qx_ups_walk(walkmode_t mode)
 {
 	item_t	*item;
-	int	retcode;
+	int	retcode, unanswered;
+	qx_answered_t	init_answered = { NULL, 0, 0 };
 
 	/* Clear batt.{chrg,runt}.act for guesstimation */
 	if (mode == QX_WALKMODE_FULL_UPDATE) {
@@ -4907,11 +4974,19 @@ static bool_t	qx_ups_walk(walkmode_t mode)
 		case QX_WALKMODE_FULL_UPDATE:
 
 			/* These don't need polling after initinfo() */
-			if (item->qxflags & (QX_FLAG_ABSENT | QX_FLAG_CMD | QX_FLAG_SETVAR | QX_FLAG_STATIC))
+			if (item->qxflags & (QX_FLAG_ABSENT | QX_FLAG_CMD | QX_FLAG_SETVAR))
 				continue;
+
+			/* Nor these, once they got an answer */
+			if ((item->qxflags & QX_FLAG_STATIC)
+			&&  !(item->qxflags & QX_FLAG_UNANSWERED)
+			) {
+				continue;
+			}
 
 			/* These need to be polled after user changes (setvar / instcmd) */
 			if ((item->qxflags & QX_FLAG_SEMI_STATIC)
+			&&  !(item->qxflags & QX_FLAG_UNANSWERED)
 			&&  (data_has_changed == FALSE)
 			) {
 				continue;
@@ -4969,11 +5044,20 @@ static bool_t	qx_ups_walk(walkmode_t mode)
 
 		}
 
+		/* A query which got no answer (e.g. it timed out), or whose answer
+		 * the subdriver discarded (e.g. on a CRC error), does not tell
+		 * whether the UPS supports it, unlike one which the UPS rejected
+		 * or answered unexpectedly */
+		unanswered = (retcode && (!strlen(item->answer) || errno == ETIMEDOUT));
+
 		/* Record item as previous_item */
 		snprintf(previous_item.command, sizeof(previous_item.command), "%s",
 			item->command);
 		snprintf(previous_item.answer, sizeof(previous_item.answer), "%s",
 			item->answer);
+
+		if (mode == QX_WALKMODE_INIT && !retcode)
+			qx_init_note_answered(&init_answered, item->command);
 
 		if (retcode) {
 
@@ -4981,12 +5065,20 @@ static bool_t	qx_ups_walk(walkmode_t mode)
 			memset(item->answer, 0, sizeof(item->answer));
 			memset(item->value, 0, sizeof(item->value));
 
-			if (item->qxflags & QX_FLAG_QUICK_POLL)
+			if (item->qxflags & QX_FLAG_QUICK_POLL) {
+				free(init_answered.commands);
 				return FALSE;
+			}
 
-			if (mode == QX_WALKMODE_INIT)
-				/* Skip this item from now on */
-				item->qxflags |= QX_FLAG_SKIP;
+			if (mode == QX_WALKMODE_INIT) {
+				/* Skip this item from now on; for a query
+				 * with no answer, only decided at the end
+				 * of the walk */
+				if (unanswered)
+					item->qxflags |= QX_FLAG_UNANSWERED;
+				else
+					item->qxflags |= QX_FLAG_SKIP;
+			}
 
 			/* Don't know what happened, try again later... */
 			continue;
@@ -5004,20 +5096,30 @@ static bool_t	qx_ups_walk(walkmode_t mode)
 		/* Uh-oh! Some error! */
 		if (retcode == -1) {
 
-			if (item->qxflags & QX_FLAG_QUICK_POLL)
+			if (item->qxflags & QX_FLAG_QUICK_POLL) {
+				free(init_answered.commands);
 				return FALSE;
+			}
 
 			continue;
 
 		}
 
 		/* Set var flags/range/enum (not for ups.{alarm.status},
-		 * hence the retcode check) */
-		if (retcode && mode == QX_WALKMODE_INIT) {
+		 * hence the retcode check), also for an item which gets
+		 * its first answer only after QX_WALKMODE_INIT */
+		if (retcode
+		&&  (mode == QX_WALKMODE_INIT || (item->qxflags & QX_FLAG_UNANSWERED))
+		) {
 			qx_set_var(item);
 		}
 
+		item->qxflags &= ~QX_FLAG_UNANSWERED;
+
 	}
+
+	if (mode == QX_WALKMODE_INIT)
+		qx_init_skip_unanswered(&init_answered);
 
 	/* Update battery guesstimation */
 	if (mode == QX_WALKMODE_FULL_UPDATE
