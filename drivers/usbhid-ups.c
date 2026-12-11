@@ -29,7 +29,7 @@
  */
 
 #define DRIVER_NAME	"Generic HID driver"
-#define DRIVER_VERSION	"0.75"
+#define DRIVER_VERSION	"0.76"
 
 #define HU_VAR_WAITBEFORERECONNECT "waitbeforereconnect"
 
@@ -1035,6 +1035,180 @@ static HIDDeviceMatcher_t subdriver_matcher_struct = {
 #endif	/* !SHUT_MODE => USB */
 
 /* ---------------------------------------------
+ * composite outlet shutdown commands
+ * --------------------------------------------- */
+
+/* Time to wait after writing an outlet delay, before reading it back and
+ * before the next write. A PowerWalker VFI 3000 RT LCD (liebert-hid, USB ID
+ * 06da:ffff) silently drops a SET_REPORT which arrives a few milliseconds
+ * after the previous one, and reports a new delay value only about a second
+ * after it was written [issue #3916]. */
+#define HU_OUTLET_DELAY_GAP_US	1500000
+/* How many times to write an outlet delay which does not read back */
+#define HU_OUTLET_DELAY_TRIES	3
+/* A written delay counts down once per second from the write on, so a value
+ * read back up to this many seconds below the written one counts as taken */
+#define HU_OUTLET_DELAY_SLACK	5
+
+/* Return the lowest outlet number above "after" for which the subdriver maps
+ * both "outlet.N.load.off.delay" and "outlet.N.load.on.delay" and the device
+ * has them, or -1 if there is none. Start with after = -1. */
+static long next_delay_outlet(long after)
+{
+	hid_info_t	*item;
+	char	cmdname[SMALLBUF];
+	char	*end = NULL;
+	long	outlet, found = -1;
+
+	for (item = subdriver->hid2nut; item->info_type != NULL; item++) {
+		if (strncmp(item->info_type, "outlet.", 7) || item->hiddata == NULL)
+			continue;
+
+		outlet = strtol(item->info_type + 7, &end, 10);
+		if (end == item->info_type + 7 || strcmp(end, ".load.off.delay"))
+			continue;
+
+		if (outlet <= after || (found >= 0 && outlet >= found))
+			continue;
+
+		snprintf(cmdname, sizeof(cmdname), "outlet.%ld.load.on.delay", outlet);
+		if (find_nut_info(cmdname) != NULL)
+			found = outlet;
+	}
+
+	return found;
+}
+
+/* Run "outlet.N.<cmdsuffix>" ("load.off.delay" or "load.on.delay") with the
+ * delay from "outlet.N.<delayname>" ("delay.shutdown" or "delay.start"; e.g.
+ * set as "default.outlet.N.delay.shutdown" in ups.conf), else from
+ * "ups.<delayname>" (offdelay or ondelay), else with the default delay of
+ * the command in the mapping table. A device may drop the write without an
+ * error, so read the value back and write it again if it did not take. */
+static int outlet_delay_cmd_checked(long outlet, const char *cmdsuffix, const char *delayname)
+{
+	hid_info_t	*item;
+	char	cmdname[SMALLBUF], varname[SMALLBUF];
+	const char	*delay;
+	long	want;
+	double	got;
+	int	ret, attempt, r;
+
+	snprintf(cmdname, sizeof(cmdname), "outlet.%ld.%s", outlet, cmdsuffix);
+	item = find_nut_info(cmdname);
+	if (item == NULL || !(item->hidflags & HU_TYPE_CMD)) {
+		upsdebugx(2, "%s: %s is not available", __func__, cmdname);
+		return STAT_INSTCMD_INVALID;
+	}
+
+	snprintf(varname, sizeof(varname), "outlet.%ld.%s", outlet, delayname);
+	delay = dstate_getinfo(varname);
+	if (delay == NULL) {
+		snprintf(varname, sizeof(varname), "ups.%s", delayname);
+		delay = dstate_getinfo(varname);
+	}
+	if (delay == NULL) {
+		delay = item->dfl;
+	}
+	if (delay == NULL) {
+		upsdebugx(2, "%s: no delay value for %s", __func__, cmdname);
+		return STAT_INSTCMD_CONVERSION_FAILED;
+	}
+	want = strtol(delay, NULL, 10);
+
+	for (attempt = 1; attempt <= HU_OUTLET_DELAY_TRIES; attempt++) {
+		ret = instcmd(cmdname, delay);
+		if (ret != STAT_INSTCMD_HANDLED) {
+			return ret;
+		}
+
+		usleep(HU_OUTLET_DELAY_GAP_US);
+
+		/* Nothing counts down to compare with */
+		if (want <= 0) {
+			return STAT_INSTCMD_HANDLED;
+		}
+
+		got = 0;
+		r = HIDGetDataValue(udev, item->hiddata, &got, 0);
+		if (r == 1 && got <= (double)want
+		 && got >= (double)(want - HU_OUTLET_DELAY_SLACK)
+		) {
+			upsdebugx(1, "%s: %s %s: read back %.0f",
+				__func__, cmdname, delay, got);
+			return STAT_INSTCMD_HANDLED;
+		}
+
+		if (r == 1) {
+			upslogx(LOG_WARNING, "%s: %s %s did not take (read back %.0f), attempt %d of %d",
+				__func__, cmdname, delay, got, attempt, HU_OUTLET_DELAY_TRIES);
+		} else {
+			upslogx(LOG_WARNING, "%s: %s %s could not be read back, attempt %d of %d",
+				__func__, cmdname, delay, attempt, HU_OUTLET_DELAY_TRIES);
+		}
+	}
+
+	return STAT_INSTCMD_FAILED;
+}
+
+/* "outlet.N.shutdown.return": switch the outlet off after its shutdown delay
+ * and on again after its startup delay. Each delay counts from its own write,
+ * so the startup delay must be the longer one. The shutdown delay is written
+ * first: a PowerWalker VFI 3000 RT LCD clears a pending startup delay of an
+ * outlet when its shutdown delay is written [issue #3916]. (The UPS-wide
+ * "shutdown.return" fallback in instcmd() writes them the other way round.) */
+static int outlet_shutdown_return(long outlet)
+{
+	int	ret;
+
+	ret = outlet_delay_cmd_checked(outlet, "load.off.delay", "delay.shutdown");
+	if (ret != STAT_INSTCMD_HANDLED) {
+		return ret;
+	}
+
+	return outlet_delay_cmd_checked(outlet, "load.on.delay", "delay.start");
+}
+
+/* "shutdown.return.outlets": the UPS-wide "shutdown.return" (where supported)
+ * and then "outlet.N.shutdown.return" for every outlet whose delays can be
+ * set. Meant for the "sdcommands" driver option with devices on which the
+ * UPS-wide delays do not switch the output off, but the outlet delays switch
+ * their outlets [issue #3916]. All outlets are tried even if one fails. */
+static int shutdown_return_outlets(void)
+{
+	long	outlet;
+	int	ret, result = STAT_INSTCMD_HANDLED;
+
+	outlet = next_delay_outlet(-1);
+	if (outlet < 0) {
+		upsdebugx(2, "%s: no outlet with settable delays", __func__);
+		return STAT_INSTCMD_INVALID;
+	}
+
+	if (find_nut_info("shutdown.return")
+	 || (find_nut_info("load.off.delay") && find_nut_info("load.on.delay"))
+	) {
+		ret = instcmd("shutdown.return", NULL);
+		if (ret != STAT_INSTCMD_HANDLED) {
+			upslogx(LOG_WARNING, "%s: shutdown.return failed, going on with the outlets",
+				__func__);
+		}
+		usleep(HU_OUTLET_DELAY_GAP_US);
+	}
+
+	for (; outlet >= 0; outlet = next_delay_outlet(outlet)) {
+		ret = outlet_shutdown_return(outlet);
+		if (ret != STAT_INSTCMD_HANDLED) {
+			upslogx(LOG_ERR, "%s: outlet.%ld.shutdown.return failed",
+				__func__, outlet);
+			result = ret;
+		}
+	}
+
+	return result;
+}
+
+/* ---------------------------------------------
  * driver functions implementations
  * --------------------------------------------- */
 /* process instant command and take action. */
@@ -1122,6 +1296,22 @@ int instcmd(const char *cmdname, const char *extradata)
 			usleep(125000);
 
 			return instcmd("load.off.delay", dstate_getinfo("ups.delay.shutdown"));
+		}
+
+		if (!strncasecmp(cmdname, "outlet.", 7)) {
+			char	*end = NULL;
+			long	outlet = strtol(cmdname + 7, &end, 10);
+
+			if (end != cmdname + 7 && outlet >= 0
+			 && !strcasecmp(end, ".shutdown.return")
+			 && next_delay_outlet(outlet - 1) == outlet
+			) {
+				return outlet_shutdown_return(outlet);
+			}
+		}
+
+		if (!strcasecmp(cmdname, "shutdown.return.outlets")) {
+			return shutdown_return_outlets();
 		}
 
 		/* FIXME: ..._UNKNOWN? */
@@ -1700,6 +1890,20 @@ void upsdrv_initinfo(void)
 		/* Add composite instcmds (require setting multiple HID values) */
 		dstate_addcmd("shutdown.return");
 		dstate_addcmd("shutdown.stayoff");
+	}
+
+	{	/* Composite per-outlet instcmds, see outlet_shutdown_return() */
+		long	outlet;
+		char	cmdname[SMALLBUF];
+
+		for (outlet = next_delay_outlet(-1); outlet >= 0; outlet = next_delay_outlet(outlet)) {
+			snprintf(cmdname, sizeof(cmdname), "outlet.%ld.shutdown.return", outlet);
+			dstate_addcmd(cmdname);
+		}
+
+		if (next_delay_outlet(-1) >= 0) {
+			dstate_addcmd("shutdown.return.outlets");
+		}
 	}
 
 	/* init polling frequency for full updates */

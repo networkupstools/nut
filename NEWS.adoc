@@ -1044,6 +1044,22 @@ https://github.com/networkupstools/nut/milestone/13
       percentage of the VA rating, which at low load can be several times the
       real power. Verified on that unit: `ups.realpower: 41`, `ups.power: 186`,
       `ups.realpower.nominal: 2700`. [PR #3860]
+    * `liebert-hid` subdriver (Phoenixtec, USB ID `06da:ffff`) now maps the
+      two switchable outlets (load segments) of `UPS.OutletSystem` as
+      `outlet.1` and `outlet.2`: `id`, `switchable`, `status`,
+      `timer.shutdown`, `timer.start` and the `load.off.delay` and
+      `load.on.delay` commands; `status` also reports `pendingOff` and
+      `pendingOn`. On a PowerWalker VFI 3000 RT LCD the default shutdown,
+      which writes the UPS-wide delays, never switched the output off in
+      tests, while its segments do switch after their own delays. (The
+      UPS-wide delays of that unit are not ignored, though, and a `-1`
+      written to cancel them can read back while the shutdown still goes
+      on; the `usbhid-ups` man page has a warning.) `usbhid-ups` now offers
+      `outlet.N.shutdown.return` for outlets with both delay commands, which
+      writes the shutdown delay first, waits between writes and reads each
+      delay back, and `shutdown.return.outlets`, which runs `shutdown.return`
+      and then each `outlet.N.shutdown.return`, for use as `sdcommands`.
+      [issue #3916] [PR #3925]
     * `belkin-hid` subdriver should now repair broken USB report descriptor data
       for `RunTimeToEmpty` (Liebert PSA `10af:0001`). [issue #3777, PR #3877]
     * Added the `ugreen-hid` subdriver for the Ugreen US2000 (72 W DC UPS, USB
