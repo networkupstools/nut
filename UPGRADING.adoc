@@ -168,6 +168,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   loaded automatically, but its contents conflict with what `upsmon` needs
   to know, please specify `AUTHCONF = none` in `upsmon.conf`. [issue #3439]
 
+- Scripts running `upslog -d <count>` in the foreground with a positive count
+  now receive a failure status if any sample write or flush reports an error,
+  even if later samples succeed. Check the diagnostic for the affected destination.
+  [PR #3853]
+
 - `nut-driver-enumerator` now preserves quotes and backslashes in normalized
   configuration output and decodes values once using NUT token syntax.
   Value queries omit trailing comments, take the first value token and
