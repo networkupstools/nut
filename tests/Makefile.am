@@ -373,6 +373,15 @@ endif ENABLE_SHARED_PRIVATE_LIBS
 bcmxcp_limits_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
 bcmxcp_limits_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
 
+TESTS += bcmxcp_battery_data_utest
+bcmxcp_battery_data_utest_SOURCES = bcmxcp_battery_data_utest.c
+bcmxcp_battery_data_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_battery_data_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+bcmxcp_battery_data_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+bcmxcp_battery_data_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
 if WITH_SNMP
 SNMP_UPS_TEST_DRIVER_SOURCES = snmp-ups.c snmp-ups-helpers.c apc-mib.c
 

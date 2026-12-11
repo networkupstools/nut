@@ -1,6 +1,9 @@
 /bcmxcp_alarm_utest
 /bcmxcp_alarm_utest.log
 /bcmxcp_alarm_utest.trs
+/bcmxcp_battery_data_utest
+/bcmxcp_battery_data_utest.log
+/bcmxcp_battery_data_utest.trs
 /bcmxcp_limits_utest
 /bcmxcp_limits_utest.log
 /bcmxcp_limits_utest.trs
