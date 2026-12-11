@@ -5296,10 +5296,10 @@ testgroup_sandbox_certificate_validity() {
             "(peer did not return a certificate|SSL_ERROR_NO_CERTIFICATE)" \
             "$NUT_STATEPATH/validity-server.log" >/dev/null \
         ; then
-            log_info "PASSED certificate-validity missing-client-certificate"
+            log_info "PASSED certificate-validity-missing-client-certificate"
             PASSED="`expr $PASSED + 1`"
         else
-            log_error "FAILED certificate-validity missing-client-certificate"
+            log_error "FAILED certificate-validity-missing-client-certificate"
             FAILED="`expr $FAILED + 1`"
             FAILED_FUNCS="$FAILED_FUNCS certificate-validity-missing-client-certificate"
         fi
@@ -5364,10 +5364,10 @@ testgroup_sandbox_certificate_validity() {
                     && VALIDITY_OK=true ;;
             esac
             if "$VALIDITY_OK" ; then
-                log_info "PASSED certificate-validity $VALIDITY_ROLE $VALIDITY_VARIANT"
+                log_info "PASSED certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
                 PASSED="`expr $PASSED + 1`"
             else
-                log_error "FAILED certificate-validity $VALIDITY_ROLE $VALIDITY_VARIANT"
+                log_error "FAILED certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
                 FAILED="`expr $FAILED + 1`"
                 FAILED_FUNCS="$FAILED_FUNCS certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
             fi
