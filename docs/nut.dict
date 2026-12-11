@@ -1,4 +1,4 @@
-personal_ws-1.1 en 3982 utf-8
+personal_ws-1.1 en 3986 utf-8
 AAC
 AAS
 ABI
@@ -638,6 +638,7 @@ Joon
 Jumpered
 KNutClient
 KOLFF
+KRI
 KRT
 KRTL
 KRTS
@@ -1198,6 +1199,7 @@ RSA
 RSM
 RST
 RTC
+RTCS
 RTU
 RTXL
 RUPS
@@ -1316,6 +1318,7 @@ SPM
 SPRM
 SPS
 SRC
+SRVPM
 SRVS
 SSD
 SSLBACKEND
@@ -3746,6 +3749,7 @@ upsAdvanceConfigShutoffDelay
 upsBypassCurrent
 upsBypassPower
 upsBypassVoltage
+upsConfig
 upsIdent
 upsIdentModel
 upsMIB
