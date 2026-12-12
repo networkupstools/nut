@@ -139,6 +139,15 @@ https://github.com/networkupstools/nut/milestone/13
    can provide a default; the CyberPower one uses `100` for `0764:0501`.
    [issue #3808, PR #3814]
 
+ - USB drivers have a new `usb_interrupt_min_gap_us` option, a minimum time
+   from an interrupt transfer which delivered data to the next USB control
+   request, for devices that do not answer a request sent right after one.
+   `usbhid-ups` subdrivers can provide a default; the APC one uses `1000`
+   for Back-UPS BXnnnnMI models (e.g. BX750MI or BX2200MI), where such
+   requests timed out after 5 seconds (and led to reconnects with older
+   releases).
+   [issue #3926, PR #3941]
+
  - USB drivers now prefer the longer of conflicting HID report descriptor
    lengths for EcoFlow devices using USB ID `3746:ffff`. This makes the
    complete descriptor available on affected River 3 Plus firmware while
