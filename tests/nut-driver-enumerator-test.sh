@@ -186,6 +186,81 @@ testcase_bogus_args() {
         --some-bogus-arg
 }
 
+# These read-only reverse lookups use the fixture ups.conf and bypass the
+# service manager, including when its framework is unavailable on this host.
+callNDE_config_lookup() (
+    SERVICE_FRAMEWORK="$1"
+    USE_SAVEDINST=false
+    export SERVICE_FRAMEWORK USE_SAVEDINST
+    callNDE --get-device-for-service "$2"
+)
+
+callNDE_saved_lookups() (
+    SERVICE_FRAMEWORK=systemd
+    USE_SAVEDSVC=true
+    USE_SAVEDINST=true
+    SYSTEMD_CONFPATH=`mktemp -d "${BUILDDIR}/nde-selection.XXXXXX"` || exit 1
+    trap 'rm -rf "$SYSTEMD_CONFPATH"' 0
+    export SERVICE_FRAMEWORK SYSTEMD_CONFPATH USE_SAVEDSVC USE_SAVEDINST
+    prop=nut-driver-enumerator-generated-devicename.conf
+    for dev in rack.1 rackx1 ; do
+        dir="$SYSTEMD_CONFPATH/nut-driver@$dev.service.d"
+        mkdir "$dir" || exit 1
+        printf "[Service]\nEnvironment='DEVICE=\"%s\"'\n" "$dev" > "$dir/$prop" || exit 1
+    done
+    # A single exact match is sufficient for the public forward lookup.
+    callNDE --get-service-for-device rack.1 || exit 1
+    # Preserve a unique historic (unquoted) mapping for a hashed instance.
+    hashed=MD5_8273c9450ead43cfa7bcf6e3ce2b8511
+    dir="$SYSTEMD_CONFPATH/nut-driver@$hashed.service.d"
+    mkdir "$dir" || exit 1
+    printf "[Service]\nEnvironment='DEVICE=legacy+ups'\n" > "$dir/$prop" || exit 1
+    callNDE --get-device-for-service "$hashed" || exit 1
+    callNDE --get-service-for-device legacy+ups || exit 1
+    # Conflicting assignments cannot identify a service for either name.
+    printf "Environment='DEVICE=rackx2'\n" >> "$SYSTEMD_CONFPATH/nut-driver@rackx1.service.d/$prop" || exit 1
+    callNDE hook_findSavedDeviceName rackx1 || exit 1
+    callNDE hook_findSavedDeviceName rackx2 || exit 1
+    # A copied drop-in must not make a second driver start rack.1.
+    cp -R "$SYSTEMD_CONFPATH/nut-driver@rack.1.service.d" "$SYSTEMD_CONFPATH/nut-driver@serial.4.service.d" || exit 1
+    callNDE --get-device-for-service nut-driver@serial.4.service || exit 1
+
+    # Some platforms implement ln -s by copying. Exercise this extra case
+    # only if the foreign service actually shares the NUT instance directory.
+    dir="$SYSTEMD_CONFPATH/nut-driver@usb_3.service.d"
+    mkdir "$dir" || exit 1
+    printf "[Service]\nEnvironment='DEVICE=other-device'\n" > "$dir/$prop" || exit 1
+    aliasdir="$SYSTEMD_CONFPATH/other.service.d"
+    if ln -s nut-driver@usb_3.service.d "$aliasdir" && [ -L "$aliasdir" ]; then
+        [ "`callNDE --get-device-for-service usb_3`" = usb_3 ] || exit 1
+        [ -z "`callNDE hook_findSavedDeviceName other-device`" ] || exit 1
+        printf "[Service]\nEnvironment='DEVICE=usb_3'\n" > "$dir/$prop" || exit 1
+        [ "`callNDE --get-service-for-device usb_3`" = nut-driver@usb_3.service ] || exit 1
+    fi
+)
+
+testcase_service_selection() {
+    run_testcase_generic callNDE_saved_lookups "Dotted and shared saved device names" 0 \
+"nut-driver@rack.1.service
+legacy+ups
+nut-driver@MD5_8273c9450ead43cfa7bcf6e3ce2b8511.service
+serial.4"
+    run_testcase_generic callNDE_config_lookup "Exact configured systemd device" 0 "serial.4" \
+        systemd nut-driver@serial.4.service
+    run_testcase_generic callNDE_config_lookup "Absent dotted systemd device" 1 "" \
+        systemd nut-driver@ser.al.4.service
+    run_testcase_generic callNDE_config_lookup "Foreign systemd template" 1 "" \
+        systemd other@serial.4.service
+    run_testcase_generic callNDE_config_lookup "Canonical SMF driver service" 0 "serial.4" \
+        smf svc:/system/power/nut-driver:serial.4
+    run_testcase_generic callNDE_config_lookup "Short SMF driver service" 0 "serial.4" \
+        smf nut-driver:serial.4
+    run_testcase_generic callNDE_config_lookup "Abbreviated SMF driver service" 0 "serial.4" \
+        smf power/nut-driver:serial.4
+    run_testcase_generic callNDE_config_lookup "Foreign SMF driver service" 1 "" \
+        smf svc:/site/nut-driver:serial.4
+}
+
 testcase_list_all_devices() {
     # We expect a list of unbracketed names from the device sections
     # Note: unlike other outputs, this list is alphabetically sorted
@@ -803,6 +878,7 @@ testcase_semver_compare() {
 testsuite() {
     testcase_bogus_args
     testcase_list_all_devices
+    testcase_service_selection
     testcase_show_all_configs
     testcase_getValue
     testcase_globalSection

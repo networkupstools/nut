@@ -419,6 +419,24 @@ ${_SVC}" ; }
     return 1
 }
 
+# Compare complete names without treating shell or regex punctuation specially.
+upslist_has_name() {
+    while IFS= read -r _NAME ; do
+        [ "$1" = "$_NAME" ] && return 0
+    done
+    return 1
+}
+
+upslist_report_missing_savednames() {
+    # Backfill missing DEVICE properties on upgrade. A conflicting value
+    # is unsafe to overwrite here: two instances may share a drop-in.
+    SVCINSTS_WITH_DEVICE=`printf '%s\n' "$SVCINST_PROPS" | awk -F "$TABCHAR" '$2 != "" {print $1}'`
+    for SVCINST in $SVCINSTS ; do
+        printf '%s\n' "$SVCINSTS_WITH_DEVICE" | upslist_has_name "$SVCINST" || echo "$SVCINST"
+    done
+    return 0
+}
+
 upslist_savednames_find_missing() {
     # Verify that all existing service units have a saved DEVICE name
     # Report those that do not have a value there (any value) so we can
@@ -435,14 +453,7 @@ upslist_savednames_find_missing() {
     SVCINST_PROPS="`$hook_findSavedDeviceName`" && [ "${#SVCINST_PROPS}" != 0 ] \
     || { echo $SVCINSTS ; return 2; }
 
-    # Find and report services which do *not* have saved device names in
-    # props (do not report those that have a non-trivial prop value):
-    # whether an empty value or completely absent from the list
-    for SVCINST in $SVCINSTS ; do
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}"'$' >/dev/null && echo "$SVCINST"
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}" >/dev/null || echo "$SVCINST"
-    done
-    return 0
+    upslist_report_missing_savednames
 }
 
 upslist_savednames_find_mismatch() {
@@ -472,17 +483,10 @@ upslist_savednames_find_mismatch() {
     # Find services whose props exist but services themselves do not
     # (e.g. upgrading from some version with different naming patterns)
     echo "$SVCINST_PROPS" | while read SVCINST_PROP DEVNAME_PROP ; do
-        echo "$SVCINSTS" | $EGREP "^${SVCINST_PROP}"'$' >/dev/null || echo "$SVCINST_PROP"
+        printf '%s\n' "$SVCINSTS" | upslist_has_name "$SVCINST_PROP" || echo "$SVCINST_PROP"
     done
 
-    # Find and report services which do *not* have saved device names in
-    # props (do not report those that have a non-trivial prop value):
-    # whether an empty value or completely absent from the list
-    for SVCINST in $SVCINSTS ; do
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}"'$' >/dev/null && echo "$SVCINST"
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}" >/dev/null || echo "$SVCINST"
-    done
-    return 0
+    upslist_report_missing_savednames
 }
 
 upsconf_getSection_content() {
@@ -819,8 +823,12 @@ smf_validInstanceName() {
 }
 smf_validInstanceSuffixName() {
     case "$1" in
-        *:*) echo "$1" | $SED 's,^.*:\([^:]*\)$,\1,' ;;
-        *)   echo "$1" ;;
+        *:*) # Accept the full NUT FMRI and its service-path abbreviations.
+            case "$SVCNAME_SMF" in
+                "${1%:*}"|"svc:${1%:*}"|*/"${1%:*}") printf '%s\n' "${1##*:}" ;;
+                *) return 1 ;;
+            esac ;;
+        *) printf '%s\n' "$1" ;;
     esac
 }
 smf_registerInstance() {
@@ -1097,7 +1105,13 @@ systemd_validInstanceName() {
     echo "MD5_`calc_md5 \"$1\"`"
 }
 systemd_validInstanceSuffixName() {
-    echo "$1" | $SED -e 's,^.*@,,' -e 's,\.service$,,'
+    case "$1" in
+        "$SVCNAME_SYSTEMD"@*)
+            _SUFFIX="${1#*@}"
+            printf '%s\n' "${_SUFFIX%.service}" ;;
+        *@*) return 1 ;;
+        *) printf '%s\n' "$1" ;;
+    esac
 }
 systemd_registerInstance() {
     # Instance is registered by device section name; ultimate name in systemd may differ
@@ -1233,6 +1247,17 @@ systemd_getSavedMD5() {
     && $GREP "Environment='$PROP=" "${PROPFILE}" | $SED -e "s,^Environment='$PROP=,," -e "s,'\$,," \
     || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
 }
+# A generated drop-in records exactly one DEVICE, optionally double-quoted.
+systemd_readSavedDeviceName() {
+    awk -v prefix="Environment='DEVICE=" '
+        index($0, prefix) == 1 && substr($0, length($0)) == "\047" {
+            name = substr($0, length(prefix) + 1, length($0) - length(prefix) - 1)
+            if (name ~ /^".*"$/) name = substr(name, 2, length(name) - 2)
+            count++
+        }
+        END { if (count != 1 || name == "") exit 1; print name }
+    ' "$1"
+}
 systemd_findSavedDeviceName() {
     # Returns long service instance name which has DEVICE=="$1"
     # For empty "$1" returns a list of all recorded "SVC<TAB>DEVICE"
@@ -1241,9 +1266,22 @@ systemd_findSavedDeviceName() {
             "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf \
         | $SED 's|^'"${SYSTEMD_CONFPATH}"'/\(nut-driver@[^/]*\.service\)\.d/.*DEVICE='"[\"']*\([^\"']*\)[\"']*"'$|\1\t\2|'
     else
-        $EGREP -H "Environment='DEVICE=($1|\"$1\")'" \
+        $GREP -Fxl -e "Environment='DEVICE=$1'" -e "Environment='DEVICE=\"$1\"'" \
             "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf \
-        | $SED 's|^'"${SYSTEMD_CONFPATH}"'/\(nut-driver@[^/]*\.service\)\.d/.*$|\1|'
+        | while IFS= read -r _FILE ; do
+            _NAME=`systemd_readSavedDeviceName "$_FILE"` || continue
+            [ "$_NAME" = "$1" ] || continue
+            _DIR="${_FILE%/*}"
+            _UNIT="${_DIR##*/}"
+            if [ "$_UNIT" != "$SVCNAME_SYSTEMD@$1.service.d" ]; then
+                # A foreign unit sharing this file cannot own a NUT mapping.
+                for _OTHER in "${SYSTEMD_CONFPATH}"/*.service.d/nut-driver-enumerator-generated-devicename.conf ; do
+                    case "${_OTHER%/*}" in */nut-driver@*.service.d) continue ;; esac
+                    [ "$_OTHER" -ef "$_FILE" ] && continue 2
+                done
+            fi
+            printf '%s\n' "${_UNIT%.d}"
+        done
     fi
 }
 systemd_getSavedDeviceName() {
@@ -1253,9 +1291,15 @@ systemd_getSavedDeviceName() {
     [ -n "$1" ] || { echo ""; return 0; }
     PROP="DEVICE"
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-devicename.conf"
-    [ -s "${PROPFILE}" ] \
-    && $GREP "Environment='$PROP=" "${PROPFILE}" | $SED -e "s,^Environment='$PROP=,," -e "s,'\$,," -e 's,^"\(.*\)"$,\1,' \
-    || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
+    [ -s "${PROPFILE}" ] || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
+    SAVED_DEVICE=`systemd_readSavedDeviceName "$PROPFILE"` || return 1
+    if [ "$SAVED_DEVICE" != "$1" ]; then
+        # A copied drop-in can give two NUT instances the same DEVICE.
+        # Unique historical mappings (including MD5 instances) remain valid.
+        _OWNERS=`systemd_findSavedDeviceName "$SAVED_DEVICE"` || return 1
+        [ "$_OWNERS" = "$SVCNAME_SYSTEMD@$1.service" ] || return 1
+    fi
+    printf '%s\n' "$SAVED_DEVICE"
 }
 systemd_setSavedDeviceName() {
     # Save device (config section) name $2 into service instance $1
@@ -1833,8 +1877,9 @@ get_device_for_service() {
     case "$SVC" in
         MD5_*) ;; # fall through to the bulk of code
         *)  upslist_readFile_once || return $?
-            echo "$UPSLIST_FILE" | $EGREP "^$SVC\$"
-            return $?
+            printf '%s\n' "$UPSLIST_FILE" | upslist_has_name "$SVC" || return 1
+            printf '%s\n' "$SVC"
+            return 0
             ;;
     esac
 
@@ -1842,7 +1887,7 @@ get_device_for_service() {
     FINAL_RES=0
     list_services_for_devices_once && [ "${#SVCS_DEVS_LIST}" != 0 ] || FINAL_RES=$?
     if [ "$FINAL_RES" = 0 ]; then
-        echo "$SVCS_DEVS_LIST" | $GREP "$SVC" | ( \
+        printf '%s\n' "$SVCS_DEVS_LIST" | ( \
             while read _SVC _DEV ; do
                 _SVC="`$hook_validInstanceSuffixName \"${_SVC}\"`" || exit
                 [ "${_SVC}" = "${SVC}" ] && echo "${_DEV}" && exit 0
@@ -1860,7 +1905,11 @@ get_service_for_device() {
     # (NOTE: saved value is assumed to be valid if present)
     if [ "${USE_SAVEDSVC-}" != false ]; then
         SAVEDSVC="`$hook_findSavedDeviceName \"$DEV\"`" || SAVEDSVC=""
-        [ "${#SAVEDSVC}" = 0 ] || { echo "$SAVEDSVC" ; return 0 ; }
+        case "$SAVEDSVC" in
+            ""|*'
+'*) ;; # Missing or ambiguous metadata: check registered instance names below
+            *) printf '%s\n' "$SAVEDSVC" ; return 0 ;;
+        esac
     fi
 
     # Trawl all the data we have...
