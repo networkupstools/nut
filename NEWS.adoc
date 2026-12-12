@@ -1482,6 +1482,11 @@ https://github.com/networkupstools/nut/milestone/13
       selects USB media for `nutdrv_qx`. The normalized configuration output
       retains quotes and backslashes; changed section checksums can cause a
       one-time reconciliation after upgrading. [PR #3635]
+    * Match device and service names literally. For example, stopping
+      `rack.1` no longer also stops `rack-1`. Resolve ambiguous systemd
+      device metadata using the configured device and registered instance
+      names, and reject qualified names for other systemd or SMF services.
+      [PR #3936]
 
  - Revised dusty corners of NUT documentation:
     * Documented the `SET` and `INSTCMD` driver callback return values and

@@ -176,6 +176,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   usual reconciliation, including driver restarts; subsequent checks of
   unchanged configuration remain stable. [PR #3635]
 
+- When querying `nut-driver-enumerator.sh --get-device-for-service`, use the
+  NUT driver service name or its instance suffix. A qualified name for an
+  unrelated systemd or SMF service now fails even when its instance suffix
+  matches a configured device. [PR #3936]
+
 - The `powervar_cx_usb`, `tripplite_usb` drivers used a built-in limit on
   reconnection attempts after which they exited ('60' and '10' respectively).
   This was revised to follow the new common setting `reconnect_max_tries`,
