@@ -73,6 +73,13 @@ Changes from 2.8.5 to 2.8.6
   where grouping was intended. The legacy `Set()` argument contract is
   unchanged. [PR #3634]
 
+- Consumers of `socomec_jbus` data can now see a stale-data error when
+  the UPS fails to return measurements or alarms, including a timeout on
+  the first alarm read. An illegal-address reply is tolerated until the
+  alarm block has been read successfully.
+  A failed clock read leaves `ups.date` and `ups.time` unavailable unless
+  the configuration supplies values for them. [PR #3937]
+
 - `nut-scanner` now prefers the `SONAME` of each dynamically loaded library
   (such as `libusb-1.0.so.0`) over the fully versioned file name it saw at
   build time (such as `libusb-1.0.so.0.6.0`). Packagers no longer need to
