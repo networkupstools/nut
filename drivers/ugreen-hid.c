@@ -23,6 +23,11 @@
  *   holds mutually exclusive: a measured charge current and a pack-side
  *   discharge magnitude.  battery.current carries whichever one is
  *   nonzero, and battery.charger.status names the direction.
+ * - RunTimeToEmpty is the fixed 0xFFFF "unknown" sentinel on mains (it
+ *   is only estimated on battery), so that value is not published.
+ * - The US3000 (same VID:PID, same report descriptor) reports
+ *   PresentStatus.Discharging=1 together with ACPresent=1 while on mains
+ *   and not discharging; Discharging is only trusted without AC present.
  * - Low-battery signaling is intentionally NOT synthesized here: use the
  *   core "ignorelb" driver option together with "battery.charge.low"
  *   instead (the charge reading itself is live).
@@ -59,7 +64,7 @@
 #include "main.h"	/* for getval() */
 #include "usb-common.h"
 
-#define UGREEN_HID_VERSION	"UGREEN HID 0.05"
+#define UGREEN_HID_VERSION	"UGREEN HID 0.06"
 
 /* UGREEN */
 #define UGREEN_VENDORID	0x2b89
@@ -114,6 +119,67 @@ static usage_tables_t ugreen_utab[] = {
 };
 
 /* --------------------------------------------------------------- */
+/*      Vendor-specific value conversions                          */
+/* --------------------------------------------------------------- */
+
+/* RunTimeToEmpty (report 0x06): the US2000 firmware computes it from
+ * the same "on mains" flag that drives PresentStatus.ACPresent - on
+ * battery the charge percentage times nine (seconds), on mains the
+ * fixed 0xFFFF "unknown" sentinel.  The US3000 reports the same 65535
+ * on mains.  Publishing 65535 as a runtime in seconds is misleading
+ * (about 18 hours on a 72-120 W DC UPS), so the sentinel is dropped,
+ * and any on-battery estimate published earlier is withdrawn so that
+ * it does not linger as a stale value.
+ * Returns a statically allocated string, or NULL to publish nothing. */
+#define UGREEN_RUNTIME_UNKNOWN	65535
+
+static const char *ugreen_runtime_fun(double value)
+{
+	static char	buf[16];
+
+	if ((long)value == UGREEN_RUNTIME_UNKNOWN) {
+		upsdebugx(4, "%s: runtime %.0f is the firmware's "
+			"'unknown' sentinel (on mains), not publishing it",
+			__func__, value);
+		dstate_delinfo("battery.runtime");
+		return NULL;
+	}
+
+	snprintf(buf, sizeof(buf), "%.0f", value);
+	return buf;
+}
+
+static info_lkp_t ugreen_runtime_info[] = {
+	{ 0, NULL, &ugreen_runtime_fun, NULL }
+};
+
+/* PresentStatus.Discharging: the US3000 (tb firmware) reports this bit
+ * set while ACPresent is also set and Charging is clear, with a full
+ * battery and no load transfer, so the core would publish a misleading
+ * "OL DISCHRG" around the clock.  The US2000 firmware never sets the bit
+ * at all.  Only on-battery vs. on-mains is a live signal on this family,
+ * so trust Discharging only while the device does not claim AC power.
+ * ACPresent precedes Discharging in report 0x01 and in the table below,
+ * so the ONLINE bit seen here is current for the same report. */
+static const char *ugreen_discharging_fun(double value)
+{
+	if ((long)value == 0)
+		return "!dischrg";
+
+	if (ups_status_get() & STATUS(ONLINE)) {
+		upsdebugx(4, "%s: ignoring Discharging=1 while ACPresent=1 "
+			"(firmware reports both on mains)", __func__);
+		return "!dischrg";
+	}
+
+	return "dischrg";
+}
+
+static info_lkp_t ugreen_discharging_info[] = {
+	{ 0, NULL, &ugreen_discharging_fun, NULL }
+};
+
+/* --------------------------------------------------------------- */
 /* HID2NUT lookup table                                            */
 /* --------------------------------------------------------------- */
 
@@ -142,7 +208,7 @@ static hid_info_t ugreen_hid2nut[] = {
 	{ "battery.type", 0, 0, "UPS.PowerSummary.iDeviceChemistry", NULL, "%s", HU_FLAG_STATIC, stringid_conversion},
 	{ "battery.voltage.nominal", 0, 0, "UPS.PowerSummary.ConfigVoltage", NULL, "%.2f", HU_FLAG_QUICK_POLL, NULL},
 	{ "battery.voltage", 0, 0, "UPS.PowerSummary.Voltage", NULL, "%.2f", HU_FLAG_QUICK_POLL, NULL},
-	{ "battery.runtime", 0, 0, "UPS.PowerSummary.RunTimeToEmpty", NULL, "%.0f", HU_FLAG_QUICK_POLL, NULL},
+	{ "battery.runtime", 0, 0, "UPS.PowerSummary.RunTimeToEmpty", NULL, "%.0f", HU_FLAG_QUICK_POLL, ugreen_runtime_info},
 	{ "battery.runtime.low", 0, 0, "UPS.PowerSummary.RemainingTimeLimit", NULL, "%.0f", HU_FLAG_SEMI_STATIC, NULL },
 	/* Parse `*Capacity` values assuming `UPS.PowerSummary.CapacityMode` is set to 2, which means the `*Capacity`
 	 * units are percent. */
@@ -159,7 +225,7 @@ static hid_info_t ugreen_hid2nut[] = {
 
 	/* USB HID PresentStatus Flags */
 	{ "BOOL", 0, 0, "UPS.PowerSummary.PresentStatus.ACPresent", NULL, NULL, HU_FLAG_QUICK_POLL, online_info},
-	{ "BOOL", 0, 0, "UPS.PowerSummary.PresentStatus.Discharging", NULL, NULL, HU_FLAG_QUICK_POLL, discharging_info},
+	{ "BOOL", 0, 0, "UPS.PowerSummary.PresentStatus.Discharging", NULL, NULL, HU_FLAG_QUICK_POLL, ugreen_discharging_info},
 	{ "BOOL", 0, 0, "UPS.PowerSummary.PresentStatus.Charging", NULL, NULL, HU_FLAG_QUICK_POLL, charging_info},
 	{ "BOOL", 0, 0, "UPS.PowerSummary.PresentStatus.NeedReplacement", NULL, NULL, 0, replacebatt_info},
 	{ "BOOL", 0, 0, "UPS.PowerSummary.PresentStatus.ShutdownImminent", NULL, NULL, 0, shutdownimm_info },
