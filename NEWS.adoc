@@ -1062,6 +1062,11 @@ https://github.com/networkupstools/nut/milestone/13
       The frame is decoded only for the product strings the subdriver lists;
       sibling models on the same USB ID still claim the subdriver to get the
       standard mappings, but publish no vendor values. [issue #3779]
+    * `ugreen-hid` subdriver no longer publishes `battery.runtime: 65535`
+      (the firmware's fixed "unknown" value on mains power), and no longer
+      reports `OL DISCHRG` for the Ugreen US3000, whose firmware raises the
+      `Discharging` status bit together with `ACPresent` while on mains;
+      `Discharging` is now only trusted when AC is not present. [issue #2987]
 
  - `snmp-ups` driver updates:
     * The `vertiv`, `mge` and `cpqpower` mappings no longer write to UPS
