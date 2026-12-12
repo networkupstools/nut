@@ -3429,6 +3429,80 @@ testcase_upsd_allow_no_device() {
     return $res_testcase_upsd_allow_no_device
 }
 
+testcase_upsd_offline_fsd() {
+    if ! isTestablePython || [ -z "${PYTHON}" ]; then
+        SKIPPED_FUNCS="$SKIPPED_FUNCS testcase_upsd_offline_fsd"
+        SKIPPED="`expr $SKIPPED + 1`"
+        return 0
+    fi
+
+    log_info "[testcase_upsd_offline_fsd] Check server-owned state with no driver"
+    if (
+        umask 077
+        NUT_CONFPATH="$(mktemp -d "${TESTDIR}/fsd.XXXXXX")" || exit 1
+        PID_UPSD=""
+        trap '
+            if [ -n "$PID_UPSD" ]; then
+                kill "$PID_UPSD" 2>/dev/null
+                wait "$PID_UPSD"
+            fi
+            rm -rf "$NUT_CONFPATH"
+        ' 0
+        trap 'exit 1' 1 2 3 15
+        NUT_STATEPATH="$NUT_CONFPATH"
+        NUT_PIDPATH="$NUT_CONFPATH"
+        NUT_ALTPIDPATH="$NUT_CONFPATH"
+        if $I_AM_ROOT ; then chmod 755 "$NUT_CONFPATH" || exit 1 ; fi
+        FSD_UPS="${NUT_CONFPATH##*/}"
+        generatecfg_upsd_trivial
+        generatecfg_ups_trivial
+        printf '[%s]\ndriver = dummy-ups\nport = unused\n' "$FSD_UPS" >> "$NUT_CONFPATH/ups.conf" || exit 1
+        printf '[%s]\npassword = %s\nupsmon primary\n' "$FSD_UPS" "$TESTPASS_UPSMON_PRIMARY" > "$NUT_CONFPATH/upsd.users" || exit 1
+        if $I_AM_ROOT ; then chmod 644 "$NUT_CONFPATH/upsd.users" || exit 1 ; fi
+
+        # The trap owns the foreground child PID. After dropping privileges
+        # upsd cannot create a PID file in this private configuration directory.
+        ARG_FG="-F"
+        upsd_start_loop testcase_upsd_offline_fsd || exit 1
+        export TESTPASS_UPSMON_PRIMARY
+        $PYTHON - "$NUT_PORT" "$FSD_UPS" << 'PY'
+from contextlib import closing
+import os
+import socket
+import sys
+
+port, ups = sys.argv[1:]
+password = os.environ['TESTPASS_UPSMON_PRIMARY']
+with closing(socket.create_connection(('localhost', int(port)), 5)) as conn:
+    with closing(conn.makefile('rb')) as replies:
+        def command(text):
+            conn.sendall((text + '\n').encode('ascii'))
+            return replies.readline(1024).decode('ascii').rstrip('\r\n')
+
+        for request in ('USERNAME ' + ups, 'PASSWORD ' + password, 'LOGIN ' + ups):
+            if command(request).split()[:1] != ['OK']:
+                raise RuntimeError('Could not log in to the private UPS')
+        if command('GET VAR ' + ups + ' ups.status') != 'ERR DRIVER-NOT-CONNECTED':
+            raise RuntimeError('Expected a disconnected driver before FSD')
+        if command('FSD ' + ups) != 'OK FSD-SET':
+            raise RuntimeError('Private server did not accept FSD')
+        observed = (command('GET NUMLOGINS ' + ups), command('GET VAR ' + ups + ' ups.status'))
+        expected = ('NUMLOGINS ' + ups + ' 1', 'VAR ' + ups + ' ups.status "FSD"')
+        if observed != expected:
+            raise RuntimeError('Expected %r, received %r' % (expected, observed))
+        for request in ('GET VAR ' + ups + ' battery.charge', 'LIST VAR ' + ups):
+            if command(request) != 'ERR DRIVER-NOT-CONNECTED':
+                raise RuntimeError('Driver readings must still be unavailable for ' + request)
+PY
+    ); then
+        PASSED="`expr $PASSED + 1`"
+    else
+        log_error "[testcase_upsd_offline_fsd] Offline login count or FSD check failed"
+        FAILED="`expr $FAILED + 1`"
+        FAILED_FUNCS="$FAILED_FUNCS testcase_upsd_offline_fsd"
+    fi
+}
+
 testgroup_upsd_invalid_configs() {
     testcase_upsd_no_configs_at_all
     testcase_upsd_no_configs_driver_file
@@ -5687,6 +5761,7 @@ case "${NIT_CASE}" in
     "") # Default test groups:
         testgroup_upsd_invalid_configs
         testgroup_upsd_questionable_configs
+        testcase_upsd_offline_fsd
         testgroup_sandbox
         testgroup_sandbox_certificate_validity
         testgroup_sandbox_parseconf
