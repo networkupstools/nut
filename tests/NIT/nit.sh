@@ -3890,7 +3890,7 @@ testcase_sandbox_driver_reload() {
     cp -f "$NUT_CONFPATH/ups.conf" "$UPSCONF_ORIG" \
     || die "[testcase_sandbox_driver_reload] Failed to back up ups.conf"
 
-    runcmd upsc dummy@localhost:$NUT_PORT driver.parameter.mode \
+    runcmd upsc "dummy@localhost:$NUT_PORT" driver.parameter.mode \
     || die "[testcase_sandbox_driver_reload] upsc failed ($CMDRES): $CMDOUT $CMDERR"
     MODE_BEFORE="$CMDOUT"
 
@@ -3913,7 +3913,7 @@ testcase_sandbox_driver_reload() {
         RELOAD_ERRORS="${RELOAD_ERRORS} added-setting-reload-succeeded"
     fi
 
-    runcmd upsc dummy@localhost:$NUT_PORT driver.parameter.mode \
+    runcmd upsc "dummy@localhost:$NUT_PORT" driver.parameter.mode \
     || die "[testcase_sandbox_driver_reload] upsc failed ($CMDRES): $CMDOUT $CMDERR"
     if [ x"$CMDOUT" != x"$MODE_BEFORE" ] ; then
         RELOAD_ERRORS="${RELOAD_ERRORS} driver.parameter.mode-changed:'${MODE_BEFORE}'=>'${CMDOUT}'"

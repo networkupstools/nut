@@ -57,7 +57,7 @@ https://github.com/networkupstools/nut/milestone/13
       updated `driver.parameter.*`, while the running driver kept its
       previous value. Such a reload now reports that a driver restart is
       needed, like it did for changed settings. Added an NIT test case.
-      [issue #3933]
+      [issue #3933, PR #3934]
     * `upsdrvctl shutdown` without a device name now also shuts down devices
       with `sdorder` above 0. The list was walked once for the first order
       only, so later orders were skipped. [issue #3793]
