@@ -55,6 +55,9 @@ https://github.com/networkupstools/nut/milestone/13
     * `upsdrvctl shutdown` without a device name now also shuts down devices
       with `sdorder` above 0. The list was walked once for the first order
       only, so later orders were skipped. [issue #3793]
+    * On systemd, the driver enumerator preserves administrator drop-ins
+      during instance reconfiguration or removal. It removes only its own
+      generated files. [PR #3938]
     * `libnutconf`: character reads from a TCP socket now use the Windows
       socket API, matching string reads. Previously they failed with a bad
       file descriptor error on Windows. [issue #2293]
