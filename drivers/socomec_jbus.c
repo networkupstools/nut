@@ -35,7 +35,7 @@
 #endif
 
 #define DRIVER_NAME	"Socomec jbus driver (libmodbus link type: " NUT_MODBUS_LINKTYPE_STR ")"
-#define DRIVER_VERSION	"0.10"
+#define DRIVER_VERSION	"0.11"
 
 #define CHECK_BIT(var,pos) ((var) & (1<<(pos)))
 #define MODBUS_SLAVE_ID 1
@@ -119,40 +119,42 @@ void upsdrv_initinfo(void)
 	/* upsh.setvar = setvar; */
 }
 
+/* Restore a configured default when the optional clock cannot be read. */
+static void unavailable(const char *name)
+{
+	char parameter[SMALLBUF];
+	const char *value;
+
+	snprintf(parameter, sizeof(parameter), "driver.parameter.default.%s", name);
+	value = dstate_getinfo(parameter);
+	if (value) {
+		dstate_setinfo(name, "%s", value);
+	} else {
+		dstate_delinfo(name);
+	}
+}
+
 void upsdrv_updateinfo(void)
 {
-	uint16_t tab_reg[64];
-	int r;
+	static int alarm_block_seen = 0;
+	uint16_t config[32], clock_regs[4], tab_reg[64];
+	int r, clock_read;
 
 	upsdebugx(2, "upsdrv_updateinfo");
 
 	status_init();
 
 	/* ups configuration */
-	r = mrir(modbus_ctx, 0x10E0, 32, tab_reg);
+	r = mrir(modbus_ctx, 0x10E0, 32, config);
 
-	if (r == -1 || !tab_reg[0]) {
+	if (r == -1 || !config[0]) {
 		upsdebugx(2, "Did not receive any data from the UPS at 0x10E0 ! Going stale r is %d error %s", r, modbus_strerror(errno));
 		dstate_datastale();
 		return;
 	}
 
-	dstate_setinfo("input.voltage", "%u", tab_reg[0]);
-	dstate_setinfo("output.voltage", "%u", tab_reg[1]);
-	dstate_setinfo("input.frequency", "%u", tab_reg[2]);
-	dstate_setinfo("output.frequency", "%u", tab_reg[3]);
-
-	upsdebugx(2, "battery capacity (Ah * 10) %u", tab_reg[8]);
-	upsdebugx(2, "battery elements %u", tab_reg[9]);
-
-	/* time and date */
-	r = mrir(modbus_ctx, 0x1360, 4, tab_reg);
-	if (r == -1) {
-		upsdebugx(2, "Did not receive any data from the UPS at 0x1360 ! Ignoring ? r is %d error %s", r, modbus_strerror(errno));
-	}
-
-	dstate_setinfo("ups.time", "%02d:%02d:%02d", (tab_reg[1]&0xFF), (tab_reg[0]>>8), (tab_reg[0]&0xFF) );
-	dstate_setinfo("ups.date", "%04d/%02d/%02d", (tab_reg[3]+2000), (tab_reg[2]>>8), (tab_reg[1]>>8) );
+	/* time and date (optional) */
+	clock_read = mrir(modbus_ctx, 0x1360, 4, clock_regs);
 
 	/* ups status */
 	r = mrir(modbus_ctx, 0x1020, 6, tab_reg);
@@ -224,15 +226,16 @@ void upsdrv_updateinfo(void)
 	/* alarms */
 	r = mrir(modbus_ctx, 0x1040, 4, tab_reg);
 
-	alarm_init();
-
 	if (r == -1) {
-		upsdebugx(2, "Did not receive any data from the UPS at 0x1040 ! Ignoring ? r is %d error %s", r, modbus_strerror(errno));
-		/*
+		/* An unimplemented block may return Illegal Data Address. */
+		if (!alarm_block_seen && errno == EMBXILADD) {
+			goto measurements;
+		}
 		dstate_datastale();
 		return;
-		*/
 	}
+	alarm_block_seen = 1;
+	alarm_init();
 
 	if (CHECK_BIT(tab_reg[0], 0)) {
 		upsdebugx(2, "General Alarm");
@@ -330,15 +333,28 @@ void upsdrv_updateinfo(void)
 		alarm_set("Bypass critical alarm.");
 	}
 
+measurements:
 	/* measurements */
 	r = mrir(modbus_ctx, 0x1060, 48, tab_reg);
-
 	if (r == -1) {
-		upsdebugx(2, "Did not receive any data from the UPS at 0x1060 ! Ignoring ? r is %d error %s", r, modbus_strerror(errno));
-		/*
 		dstate_datastale();
 		return;
-		*/
+	}
+
+	dstate_setinfo("input.voltage", "%u", config[0]);
+	dstate_setinfo("output.voltage", "%u", config[1]);
+	dstate_setinfo("input.frequency", "%u", config[2]);
+	dstate_setinfo("output.frequency", "%u", config[3]);
+
+	upsdebugx(2, "battery capacity (Ah * 10) %u", config[8]);
+	upsdebugx(2, "battery elements %u", config[9]);
+
+	if (clock_read == -1) {
+		unavailable("ups.time");
+		unavailable("ups.date");
+	} else {
+		dstate_setinfo("ups.time", "%02d:%02d:%02d", (clock_regs[1]&0xFF), (clock_regs[0]>>8), (clock_regs[0]&0xFF) );
+		dstate_setinfo("ups.date", "%04d/%02d/%02d", (clock_regs[3]+2000), (clock_regs[2]>>8), (clock_regs[1]>>8) );
 	}
 
 	if (tab_reg[1] == 0xFFFF && tab_reg[2] == 0xFFFF) {
@@ -423,7 +439,9 @@ void upsdrv_updateinfo(void)
 	beeper.disable
 	*/
 
-	alarm_commit();
+	if (alarm_block_seen) {
+		alarm_commit();
+	}
 	status_commit();
 	dstate_dataok();
 
@@ -498,7 +516,9 @@ static int mrir(modbus_t * arg_ctx, int addr, int nb, uint16_t * dest)
 	/*r = modbus_read_input_registers(arg_ctx, addr, nb, dest);*/
 	r = modbus_read_registers(arg_ctx, addr, nb, dest);
 	if (r == -1) {
-		upslogx(LOG_ERR, "mrir: modbus_read_input_registers(addr:%d, count:%d): %s (%s)", addr, nb, modbus_strerror(errno), device_path);
+		int err = errno;
+		upslogx(LOG_ERR, "mrir: modbus_read_registers(addr:%d, count:%d): %s (%s)", addr, nb, modbus_strerror(err), device_path);
+		errno = err;
 	}
 	return r;
 }

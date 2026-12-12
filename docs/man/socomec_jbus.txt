@@ -110,18 +110,23 @@ Read failure on some JBUS addresses
 The driver polls all documented JBUS addresses, and it is quite possible
 that your UPS model does not support one of them (e.g. the Digys does not
 support address '0x1020' which should provide the current UPS status).
-This should be logged with `LOG_ERR` from `modbus_read_input_registers()`
-along with the address that produced the error.
+The driver logs the address of each failed read. A failed status read at
+0x1020 does not interrupt the poll. If the optional
+clock cannot be read, the driver uses configured defaults for `ups.date`
+and `ups.time` or omits those values.
 
 Data stale
 ~~~~~~~~~~~
 
 Under certain circumstances, some registers can return invalid values
-and trigger a "data stale" error. Once a data stale error has occurred,
-you should see error messages similar to the example below in the system
-log.
+and trigger a "data stale" error. An unreadable measurement block (0x1060)
+also makes the data stale. A failed alarm read (0x1040) has the same
+effect, including a timeout on the first read. The one exception is an
+"Illegal data address" reply for an alarm block that has never been read
+successfully. The next complete poll restores current data. The following
+messages illustrate this sequence in the system log.
 
-    socomec_jbus: modbus_read_input_registers(addr:XXXX, count:Z):
+    socomec_jbus: ... modbus_read_registers(addr:XXXX, count:Z):
         Illegal data address
     upsd: Data for UPS [socomec] is stale - check driver
     upsd: UPS [socomec] data is no longer stale

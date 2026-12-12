@@ -52,6 +52,13 @@ https://github.com/networkupstools/nut/milestone/13
       because the report descriptor declared a narrower Logical Maximum than
       the 16-bit item. Such items are now widened to their full range.
       [issue #3789]
+    * `socomec_jbus` now marks data stale on measurement or alarm read
+      failures, except for an illegal-address reply from an alarm block
+      that has never been readable. Previously, a failed read could report
+      zero charge and low battery or clear an active alarm. If the clock
+      read fails, the driver restores configured defaults or omits the
+      time and date.
+      [PR #3937]
     * `upsdrvctl shutdown` without a device name now also shuts down devices
       with `sdorder` above 0. The list was walked once for the first order
       only, so later orders were skipped. [issue #3793]
