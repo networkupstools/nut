@@ -665,6 +665,41 @@ int testvar_reloadable(const char *var, const char *val, int vartype)
 				}
 			}
 
+			/* A setting not used at start-up and newly added to the
+			 * config is a change like any other: drivers typically
+			 * read their settings once during init, so storing the
+			 * value now would only update driver.parameter.* and
+			 * report success, while the running driver keeps using
+			 * its default.
+			 */
+			if (reload_flag && !tmp->found && !tmp->reloadable) {
+				upsdebugx(0,
+					"%s: setting '%s' was added%s%s%s "
+					"(driver restart is needed to apply)",
+					__func__, var,
+					val ? " with value '" : "",
+					val ? val : "",
+					val ? "'" : "");
+
+				if (reload_flag == 2)
+					fatalx(
+#ifndef WIN32
+						(128 + SIGCMD_RELOAD_OR_EXIT)
+#else	/* WIN32 */
+						EXIT_SUCCESS
+#endif	/* WIN32 */
+						, "NUT driver reload-or-exit: setting %s was added and requires a driver restart", var);
+
+				/* handle reload-or-error reports */
+				if (reload_requires_restart < 1)
+					reload_requires_restart = 1;
+				else
+					reload_requires_restart++;
+
+				verdict = 0;
+				goto finish;
+			}
+
 			/* okay to redefine if not yet defined, or if reload is allowed,
 			 * or if initially loading the configs
 			 */
