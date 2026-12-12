@@ -52,6 +52,12 @@ https://github.com/networkupstools/nut/milestone/13
       because the report descriptor declared a narrower Logical Maximum than
       the 16-bit item. Such items are now widened to their full range.
       [issue #3789]
+    * Drivers: a live reload after adding a setting that was not used at
+      start-up (e.g. `pollfreq` for `usbhid-ups`) reported success and
+      updated `driver.parameter.*`, while the running driver kept its
+      previous value. Such a reload now reports that a driver restart is
+      needed, like it did for changed settings. Added an NIT test case.
+      [issue #3933, PR #3934]
     * `upsdrvctl shutdown` without a device name now also shuts down devices
       with `sdorder` above 0. The list was walked once for the first order
       only, so later orders were skipped. [issue #3793]
