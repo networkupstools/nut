@@ -19,7 +19,7 @@
  *
  */
 
-#include <math.h>
+#include <float.h>
 #include "main.h"
 #include "nutdrv_qx.h"
 #include "nutdrv_qx_blazer-common.h"
@@ -71,7 +71,7 @@ static int ebkpro_positive_rating(item_t *item, char *value, const size_t valuel
 	double rating;
 
 	rating = strtod(p, &end);
-	if (end == p || rating <= 0.0 || !isfinite(rating))
+	if (end == p || rating <= 0.0 || !(rating <= DBL_MAX))
 		return -1;
 	while (*end == ' ' || *end == '\t')
 		end++;
