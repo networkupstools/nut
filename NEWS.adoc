@@ -821,6 +821,10 @@ https://github.com/networkupstools/nut/milestone/13
       leave their probed measurements in the selected subdriver's state.
       Configured defaults and overrides are preserved. [issue #3659, PR #3766]
 
+ - `powerman-pdu` now retries a failed runtime connection to PowerMan
+   before polling again. Previously the driver could reuse a disconnected
+   handle if PowerMan was unavailable during reconnection. [PR #3939]
+
  - Introduced a new NUT driver named `ragtech` which provides support for the
    Ragtech "Easy Pro" family of line-interactive UPS units (also sold under
    the NEP, TORO, INNERGIE and OneUP brands in Brazil). Devices present a USB
