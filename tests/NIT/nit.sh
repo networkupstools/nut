@@ -3869,6 +3869,73 @@ testcase_sandbox_upsc_query_case() {
     FAILED_FUNCS="$FAILED_FUNCS testcase_sandbox_upsc_query_case"
 }
 
+testcase_sandbox_driver_reload() {
+    # A setting that was not used at driver start-up and is added to the
+    # config later can not be applied by a live reload (drivers read their
+    # settings during init), so reload-or-error must report that a restart
+    # is needed, and driver.parameter.* must keep the value in effect.
+    case "`uname -a | tr 'A-Z' 'a-z'`" in
+        *mingw*|*msys*)
+            # Driver reload is not implemented for WIN32 builds [#1916]
+            SKIPPED_FUNCS="${SKIPPED_FUNCS} testcase_sandbox_driver_reload"
+            SKIPPED="`expr ${SKIPPED} + 1`"
+            return 0
+            ;;
+    esac
+
+    log_separator
+    log_info "[testcase_sandbox_driver_reload] Check live reload of driver settings"
+    RELOAD_ERRORS=""
+    UPSCONF_ORIG="$NUT_CONFPATH/ups.conf.orig-reload"
+    cp -f "$NUT_CONFPATH/ups.conf" "$UPSCONF_ORIG" \
+    || die "[testcase_sandbox_driver_reload] Failed to back up ups.conf"
+
+    runcmd upsc dummy@localhost:$NUT_PORT driver.parameter.mode \
+    || die "[testcase_sandbox_driver_reload] upsc failed ($CMDRES): $CMDOUT $CMDERR"
+    MODE_BEFORE="$CMDOUT"
+
+    runcmd dummy-ups -a dummy -c reload-or-error || true
+    if [ "$CMDRES" != 0 ] ; then
+        RELOAD_ERRORS="${RELOAD_ERRORS} unchanged-config-reload-failed:$CMDRES"
+    fi
+
+    # The [dummy] section starts with this setting commented away.
+    # Avoid "sed -i", it behaves differently on some platforms [#1736]
+    sed -e 's,^\( *\)#mode = dummy-loop$,\1mode = dummy-once,' \
+        < "$UPSCONF_ORIG" > "$NUT_CONFPATH/ups.conf" \
+    || die "[testcase_sandbox_driver_reload] Failed to edit ups.conf"
+    if cmp -s "$UPSCONF_ORIG" "$NUT_CONFPATH/ups.conf" ; then
+        die "[testcase_sandbox_driver_reload] Did not find the '#mode = dummy-loop' line to edit in ups.conf"
+    fi
+
+    runcmd dummy-ups -a dummy -c reload-or-error || true
+    if [ "$CMDRES" = 0 ] ; then
+        RELOAD_ERRORS="${RELOAD_ERRORS} added-setting-reload-succeeded"
+    fi
+
+    runcmd upsc dummy@localhost:$NUT_PORT driver.parameter.mode \
+    || die "[testcase_sandbox_driver_reload] upsc failed ($CMDRES): $CMDOUT $CMDERR"
+    if [ x"$CMDOUT" != x"$MODE_BEFORE" ] ; then
+        RELOAD_ERRORS="${RELOAD_ERRORS} driver.parameter.mode-changed:'${MODE_BEFORE}'=>'${CMDOUT}'"
+    fi
+
+    mv -f "$UPSCONF_ORIG" "$NUT_CONFPATH/ups.conf" \
+    || die "[testcase_sandbox_driver_reload] Failed to restore ups.conf"
+    runcmd dummy-ups -a dummy -c reload-or-error || true
+    if [ "$CMDRES" != 0 ] ; then
+        RELOAD_ERRORS="${RELOAD_ERRORS} restored-config-reload-failed:$CMDRES"
+    fi
+
+    if [ -n "$RELOAD_ERRORS" ] ; then
+        log_error "[testcase_sandbox_driver_reload] Error:${RELOAD_ERRORS}"
+        FAILED="`expr $FAILED + 1`"
+        FAILED_FUNCS="$FAILED_FUNCS testcase_sandbox_driver_reload"
+    else
+        PASSED="`expr $PASSED + 1`"
+        log_info "[testcase_sandbox_driver_reload] PASSED: a setting added to the config requires a driver restart, and '${MODE_BEFORE}' remains in effect"
+    fi
+}
+
 testcase_sandbox_upsc_query_bogus() {
     log_info "[testcase_sandbox_upsc_query_bogus] Query driver state from UPSD by UPSC for bogus info"
     runcmd upsc dummy@localhost:$NUT_PORT ups.bogus.value && {
@@ -5388,6 +5455,7 @@ testgroup_sandbox() {
     testcase_sandbox_upsc_query_bogus
     testcase_sandbox_upsc_query_timer
     testcase_sandbox_upsc_query_case
+    testcase_sandbox_driver_reload
     testcase_sandbox_upscmd_credentials
     testcases_sandbox_python
     testcases_sandbox_cppnit
