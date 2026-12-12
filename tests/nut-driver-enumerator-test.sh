@@ -498,8 +498,8 @@ EOF
 callNDE_dropins() (
     # Exercise the real reconfiguration path with a private systemctl recorder.
     # The normal selftest framework deliberately skips systemd's file operations.
-    TESTROOT="`cd "$BUILDDIR" && pwd`" || exit 1
-    TMP="`mktemp -d "$TESTROOT/nde-dropins.XXXXXX"`" || exit 1
+    TESTROOT="`cd \"$BUILDDIR\" && pwd`" || exit 1
+    TMP="`mktemp -d \"$TESTROOT/nde-dropins.XXXXXX\"`" || exit 1
     trap 'rm -rf "$TMP"' 0
     trap 'exit 1' 1 2 15
     SYSTEMD_CONFPATH="$TMP/units"
@@ -526,7 +526,7 @@ callNDE_dropins() (
 record_manager() {
     case "$1" in
         show) if [ -s "$NUT_CONFPATH/unit" ]; then
-                  printf 'Id=%s\n' "`cat "$NUT_CONFPATH/unit"`"
+                  printf 'Id=%s\n' "`cat \"$NUT_CONFPATH/unit\"`"
               fi ;;
         enable) echo "$2" > "$NUT_CONFPATH/unit" ;;
         disable) rm -f "$NUT_CONFPATH/unit" ;;
@@ -552,7 +552,7 @@ EOF
         echo "Skipping hard-link check on this test filesystem" >&2
     fi
     callNDE --reconfigure >/dev/null || exit 1
-    [ "`cat "$DIR/override.conf"`" = keep ] && [ "`cat "$DIR/local/notes"`" = nested ] || exit 1
+    [ x"`cat \"$DIR/override.conf\"`" = xkeep ] && [ x"`cat \"$DIR/local/notes\"`" = xnested ] || exit 1
     if ln -s "$DIR" "$SYSTEMD_CONFPATH/nut-driver@peer.service.d" &&
        [ -L "$SYSTEMD_CONFPATH/nut-driver@peer.service.d" ]; then
         : > "$TMP/actions"
@@ -571,12 +571,47 @@ EOF
     fi
     : > "$UPSCONF"
     callNDE --reconfigure >/dev/null || exit 1
-    [ ! -s "$TMP/unit" ] && [ "`cat "$DIR/override.conf"`" = keep ] &&
-        [ "`cat "$DIR/local/notes"`" = nested ] || exit 1
+    [ ! -s "$TMP/unit" ] && [ x"`cat \"$DIR/override.conf\"`" = xkeep ] &&
+        [ x"`cat \"$DIR/local/notes\"`" = xnested ] || exit 1
     for FILE in "$DIR"/nut-driver-enumerator-generated*.conf ; do
         [ ! -e "$FILE" ] || exit 1
     done
     [ ! -d "$TMP/dedicated" ] || [ -L "$DIR" ] || exit 1
+
+    # Retire a second instance with only generated files.
+    DIR="$SYSTEMD_CONFPATH/nut-driver@bare.service.d"
+    for KIND in directory symlink ; do
+        printf '[bare]\ndriver=usbhid-ups\nport=auto\n' > "$UPSCONF" || exit 1
+        if [ x"$KIND" = xsymlink ]; then
+            [ -d "$TMP/dedicated" ] || break
+            # Creating the instance must not activate another unit's link.
+            if readlink -f "$DIR" >/dev/null 2>&1 ; then
+                ALIAS="$SYSTEMD_CONFPATH/other.service.d"
+                ln -s "$DIR" "$ALIAS" || exit 1
+                : > "$TMP/actions"
+                callNDE --reconfigure >/dev/null
+                [ $? = 13 ] && [ ! -s "$TMP/actions" ] && [ ! -e "$DIR" ] || exit 1
+                rm "$ALIAS" || exit 1
+            fi
+            # A dangling link must survive refusal and work once repaired.
+            ln -s "$TMP/target" "$DIR" || exit 1
+            : > "$TMP/actions"
+            callNDE --reconfigure >/dev/null
+            [ $? = 13 ] && [ ! -s "$TMP/actions" ] && [ -L "$DIR" ] && [ ! -e "$DIR" ] || exit 1
+            mkdir "$TMP/target" || exit 1
+        fi
+        callNDE --reconfigure >/dev/null || exit 1
+        [ -s "$DIR/nut-driver-enumerator-generated.conf" ] || exit 1
+        : > "$UPSCONF"
+        callNDE --reconfigure >/dev/null || exit 1
+        if [ x"$KIND" = xdirectory ]; then
+            [ ! -e "$DIR" ] && [ ! -L "$DIR" ] || exit 1
+        else
+            # Only the test removes the empty target, after checking the link.
+            [ -L "$DIR" ] && [ -d "$DIR" ] || exit 1
+            rm "$DIR" && rmdir "$TMP/target" || exit 1
+        fi
+    done
 )
 
 testcase_backticks() {

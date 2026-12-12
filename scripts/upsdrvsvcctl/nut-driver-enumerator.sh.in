@@ -1235,7 +1235,7 @@ systemd_checkInstanceDirs() {
                 if [ ! -e "$_LINK" ]; then
                     # Registration can make a dangling alias resolve for the
                     # first time when it creates the NUT drop-in directory.
-                    _TARGET="`readlink -f "$_LINK"`" || continue
+                    _TARGET="`readlink -f \"$_LINK\"`" || continue
                     case "${_TARGET##*/}" in
                         nut-driver@*.service.d)
                             env test "${_TARGET%/*}" -ef "$SYSTEMD_CONFPATH" || continue
