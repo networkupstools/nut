@@ -487,6 +487,7 @@ static subdriver_aux_t cps_aux = {
 	NULL,	/* updateinfo */
 	NULL,	/* cleanup */
 	cps_request_min_gap_default,
+	NULL,	/* interrupt_min_gap_default */
 };
 
 /* this function allows the subdriver to "claim" a device: return 1 if
