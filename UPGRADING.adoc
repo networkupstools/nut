@@ -117,6 +117,16 @@ Changes from 2.8.5 to 2.8.6
   `master` or a mixed-case spelling of `primary` could have been saved
   as `secondary`. Restore the primary role where needed. [PR #3851]
 
+- Upgrade `upsd` to let existing monitors see a server-requested forced
+  shutdown when the driver disconnects or its data goes stale.
+  While the flag is set, a successful `GET VAR <upsname> ups.status`
+  can return `FSD` alone. When processing that reply, `upsmon` may report
+  `COMMOK` or clear a previous driver status such as `BYPASS` while the
+  driver is still unavailable. Use `LIST VAR` to check whether fresh
+  driver data is available. The server also reports the current
+  login count through `GET NUMLOGINS` while the driver is unavailable.
+  [PR #3935]
+
 - Potentially a breaking change for existing deployments with `upsmon` and
   `upssched` integration: the `CMDSCRIPT` and `NOTIFYCMD` definitions were
   revised for the first token to mean an exact program name (possibly with
