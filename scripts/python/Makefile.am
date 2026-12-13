@@ -76,6 +76,7 @@ NUT_MONITOR_COMMON = \
 	app/pixmaps/warning.png \
 	app/locale/fr/LC_MESSAGES/NUT-Monitor.mo \
 	app/locale/it/LC_MESSAGES/NUT-Monitor.mo \
+	app/locale/pt_BR/LC_MESSAGES/NUT-Monitor.mo \
 	app/locale/ru/LC_MESSAGES/NUT-Monitor.mo
 
 # Reserved for shipping additional modules or scripts "as is"
@@ -92,6 +93,7 @@ NUT_MONITOR_COMMON_TEMPLATE = \
 	app/locale/NUT-Monitor.pot \
 	app/locale/fr/fr.po \
 	app/locale/it/it.po \
+	app/locale/pt_BR/pt_BR.po \
 	app/locale/ru/ru.po
 
 # Platforms vary with tooling abilitites...
@@ -203,6 +205,10 @@ app/locale/fr/LC_MESSAGES/NUT-Monitor.mo: app/locale/fr/fr.po
 app/locale/it/LC_MESSAGES/NUT-Monitor.mo: app/locale/it/it.po
 	@$(MKDIR_P) "$(builddir)/app/locale/it/LC_MESSAGES"
 	SRCFILE='$?'; OUTFILE='$(builddir)/app/locale/it/LC_MESSAGES/NUT-Monitor.mo'; $(ACT_MSGFMT)
+
+app/locale/pt_BR/LC_MESSAGES/NUT-Monitor.mo: app/locale/pt_BR/pt_BR.po
+	@$(MKDIR_P) "$(builddir)/app/locale/pt_BR/LC_MESSAGES"
+	SRCFILE='$?'; OUTFILE='$(builddir)/app/locale/pt_BR/LC_MESSAGES/NUT-Monitor.mo'; $(ACT_MSGFMT)
 
 app/locale/ru/LC_MESSAGES/NUT-Monitor.mo: app/locale/ru/ru.po
 	@$(MKDIR_P) "$(builddir)/app/locale/ru/LC_MESSAGES"

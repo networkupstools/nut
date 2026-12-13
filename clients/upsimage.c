@@ -927,32 +927,33 @@ imgvar_t imgvar[] = {
 	{ "output.L3.realpower.percent", NULL, NULL, NULL, 0,
 		"%.1f %%",	draw_upsload				},
 
-	{ "output.voltage", "input.transfer.low", "output.voltage.nominal",
-		"input.transfer.high", 0,
+	/* Input transfer points do not describe the regulated output voltage. */
+	{ "output.voltage", NULL, "output.voltage.nominal",
+		NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
-	{ "output.L1-N.voltage", "input.transfer.low",
-	 	"output.voltage.nominal", "input.transfer.high", 0,
+	{ "output.L1-N.voltage", NULL,
+		"output.voltage.nominal", NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
-	{ "output.L2-N.voltage", "input.transfer.low",
-	 	"output.voltage.nominal", "input.transfer.high", 0,
+	{ "output.L2-N.voltage", NULL,
+		"output.voltage.nominal", NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
-	{ "output.L3-N.voltage", "input.transfer.low",
-	 	"output.voltage.nominal", "input.transfer.high", 0,
+	{ "output.L3-N.voltage", NULL,
+		"output.voltage.nominal", NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
-	{ "output.L1-L2.voltage", "input.transfer.low",
-	 	"output.voltage.nominal", "input.transfer.high", 0,
+	{ "output.L1-L2.voltage", NULL,
+		"output.voltage.nominal", NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
-	{ "output.L2-L3.voltage", "input.transfer.low",
-	 	"output.voltage.nominal", "input.transfer.high", 0,
+	{ "output.L2-L3.voltage", NULL,
+		"output.voltage.nominal", NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
-	{ "output.L3-L1.voltage", "input.transfer.low",
-	 	"output.voltage.nominal", "input.transfer.high", 0,
+	{ "output.L3-L1.voltage", NULL,
+		"output.voltage.nominal", NULL, 0,
 		"%.1f VAC",	draw_utility				},
 
 	{ "output.frequency", NULL, "output.frequency.nominal", NULL, 2,

@@ -25,7 +25,7 @@
 
 #include "delta_ups-mib.h"
 
-#define DELTA_UPS_MIB_VERSION  "0.51"
+#define DELTA_UPS_MIB_VERSION  "0.52"
 
 #define DELTA_UPS_SYSOID       ".1.3.6.1.4.1.2254.2.4"
 
@@ -60,6 +60,13 @@ static info_lkp_t delta_ups_pwr_info[] = {
 */	/* other  */
 
 	info_lkp_default(7, "OFF"),	/* none */
+	info_lkp_sentinel
+};
+
+static info_lkp_t delta_ups_battery_status[] = {
+	info_lkp_default(0, ""),	/* ok */
+	info_lkp_default(1, "LB"),	/* low */
+	info_lkp_default(2, "LB"),	/* depleted */
 	info_lkp_sentinel
 };
 
@@ -128,6 +135,8 @@ static snmp_info_t delta_ups_mib[] = {
 	snmp_info_default("input.frequency", 0, 0.1, ".1.3.6.1.4.1.2254.2.4.4.2.0", NULL, SU_FLAG_OK, NULL),
 	/* dupsOutputSource.0 = INTEGER: normal(0) */
 	snmp_info_default("ups.status", 0, 1, ".1.3.6.1.4.1.2254.2.4.5.1.0", NULL, SU_FLAG_OK, delta_ups_pwr_info),
+	/* dupsBatteryStatus.0 */
+	snmp_info_default("ups.status", 0, 1, ".1.3.6.1.4.1.2254.2.4.7.2.0", NULL, SU_STATUS_BATT, delta_ups_battery_status),
 
 	/* Remaining unmapped variables.
 	 * Mostly the first field (string) is to be changed

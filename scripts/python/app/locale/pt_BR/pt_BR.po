@@ -1,0 +1,241 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: NUT Monitor\n"
+"Language: pt_BR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Var name"
+msgstr "Variável"
+
+msgid "Value"
+msgstr "Valor"
+
+msgid "Welcome to NUT Monitor"
+msgstr "Bem-vindo ao NUT Monitor"
+
+msgid "Found {0} devices on {1}"
+msgstr "{0} dispositivo(s) encontrado(s) em {1}"
+
+msgid "Error connecting to '{0}' ({1})"
+msgstr "Erro ao conectar em '{0}' ({1})"
+
+msgid "Disconnecting from device"
+msgstr "Desconectando do dispositivo"
+
+msgid "Are you sure that you want to remove this favorite ?"
+msgstr "Tem certeza de que deseja remover este favorito?"
+
+msgid "Removed favorite '%s'"
+msgstr "Favorito '%s' removido"
+
+msgid "Loaded '%s'"
+msgstr "'%s' carregado"
+
+msgid ""
+"Are you sure that you want to send\n"
+"'%s' to the device ?"
+msgstr ""
+"Tem certeza de que deseja enviar\n"
+"'%s' para o dispositivo?"
+
+msgid "Sent '{0}' command to {1}"
+msgstr "Comando '{0}' enviado para {1}"
+
+msgid "Failed to send '{0}' ({1})"
+msgstr "Falha ao enviar '{0}' ({1})"
+
+msgid ""
+"Enter a new value for the variable.\n"
+"\n"
+"{0} = {1} <span color=\"#606060\"><i>(current value)</i></span>"
+msgstr ""
+"Digite um novo valor para a variável.\n"
+"\n"
+"{0} = {1} <span color=\"#606060\"><i>(valor atual)</i></span>"
+
+msgid "Updated variable on %s"
+msgstr "Variável atualizada em %s"
+
+msgid "Error updating variable on '{0}' ({1})"
+msgstr "Erro ao atualizar variável em '{0}' ({1})"
+
+msgid "No variable modified on %s - User cancelled"
+msgstr "Nenhuma variável alterada em %s - Cancelado pelo usuário"
+
+msgid "Saved favorites..."
+msgstr "Favoritos salvos..."
+
+msgid ""
+"Error connecting to '{0}'\n"
+"{1}"
+msgstr ""
+"Erro ao conectar em '{0}'\n"
+"{1}"
+
+msgid "Device '%s' not found on server"
+msgstr "Dispositivo '%s' não encontrado no servidor"
+
+msgid "Connected to '{0}' on {1}"
+msgstr "Conectado a '{0}' em {1}"
+
+msgid "<i>Not connected</i>"
+msgstr "<i>Desconectado</i>"
+
+msgid "Disconnected from '%s'"
+msgstr "Desconectado de '%s'"
+
+msgid "Low batteries"
+msgstr "Bateria baixa"
+
+msgid "Replace batteries !"
+msgstr "Substituir bateria!"
+
+msgid "(no battery protection)"
+msgstr "(sem proteção de bateria)"
+
+msgid "Performing runtime calibration"
+msgstr "Executando calibração de autonomia"
+
+msgid "Offline"
+msgstr "Fora de linha (Offline)"
+
+msgid "not providing power to the load"
+msgstr "sem fornecer energia à carga"
+
+msgid "Overloaded !"
+msgstr "Sobrecarga!"
+
+msgid "there is too much load for device"
+msgstr "há carga excessiva para o dispositivo"
+
+msgid "Triming <i>(UPS is triming incoming voltage)</i>"
+msgstr "Atenuando <i>(Nobreak reduzindo tensão de entrada)</i>"
+
+msgid "Boost <i>(UPS is boosting incoming voltage)</i>"
+msgstr "Elevando <i>(Nobreak elevando tensão de entrada)</i>"
+
+msgid "Device status :"
+msgstr "Status do dispositivo :"
+
+msgid "Online"
+msgstr "Na rede (Online)"
+
+msgid "On batteries"
+msgstr "Em bateria"
+
+msgid "Device is running on batteries"
+msgstr "Dispositivo operando na bateria"
+
+msgid "discharging"
+msgstr "descarregando"
+
+msgid "charging"
+msgstr "carregando"
+
+msgid "Model :"
+msgstr "Modelo :"
+
+msgid "Temperature :"
+msgstr "Temperatura :"
+
+msgid "Battery voltage :"
+msgstr "Tensão da bateria :"
+
+msgid "Battery charge :"
+msgstr "Carga da bateria :"
+
+msgid "Not available"
+msgstr "Indisponível"
+
+msgid "UPS load :"
+msgstr "Carga do nobreak :"
+
+msgid "<b>%H hours %M minutes %S seconds</b>"
+msgstr "<b>%H horas %M minutos %S segundos</b>"
+
+msgid "<b>%M minutes %S seconds</b>"
+msgstr "<b>%M minutos %S segundos</b>"
+
+msgid "<b><span color=\"#DD0000\">%M minutes %S seconds</span></b>"
+msgstr "<b><span color=\"#DD0000\">%M minutos %S segundos</span></b>"
+
+msgid "Error from '{0}' ({1})"
+msgstr "Erro de '{0}' ({1})"
+
+msgid ""
+"Error from '{0}'\n"
+"{1}"
+msgstr ""
+"Erro de '{0}'\n"
+"{1}"
+
+msgid "_File"
+msgstr "_Arquivo"
+
+msgid "&File"
+msgstr "&Arquivo"
+
+msgid "File"
+msgstr "Arquivo"
+
+msgid "F_avorites"
+msgstr "F_avoritos"
+
+msgid "F&avorites"
+msgstr "F&avoritos"
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Host / Port : "
+msgstr "Servidor / Porta : "
+
+msgid "Device : "
+msgstr "Dispositivo : "
+
+msgid "None"
+msgstr "Nenhum"
+
+msgid "Use authentication"
+msgstr "Usar autenticação"
+
+msgid "Login / Password : "
+msgstr "Usuário / Senha : "
+
+msgid " NUT Server "
+msgstr " Servidor NUT "
+
+msgid "NUT Server"
+msgstr "Servidor NUT"
+
+msgid "Connect"
+msgstr "Conectar"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Execute"
+msgstr "Executar"
+
+msgid "Current load :"
+msgstr "Carga atual :"
+
+msgid "Remaining time :"
+msgstr "Tempo restante :"
+
+msgid "N/A"
+msgstr "N/D"
+
+msgid "Device commands :"
+msgstr "Comandos do dispositivo :"
+
+msgid "Device status"
+msgstr "Status do dispositivo"
+
+msgid "Device vars"
+msgstr "Variáveis do dispositivo"
+
+msgid "C&redits"
+msgstr "C&réditos"

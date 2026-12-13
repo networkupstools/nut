@@ -2026,6 +2026,7 @@ configurationProvider
 configureaz
 configureaza
 confpath
+conftest
 conn
 connectable
 const
@@ -2404,6 +2405,7 @@ gmtime
 gnuplot
 gnutar
 gnutls
+gobject
 goodspeed
 google
 goto
@@ -2663,6 +2665,7 @@ libfreeipmi
 libfuse
 libgd
 libgio
+libglade
 libglib
 libgpgme
 libgpiod
@@ -3232,6 +3235,7 @@ py
 pycparser
 pydoc
 pygments
+pygobject
 pygtk
 pynut
 pyqt
@@ -3493,6 +3497,7 @@ splitaddr
 splitauth
 splitname
 sprintf
+sqlite
 squasher
 sr
 src
@@ -3619,6 +3624,7 @@ telnetlib
 tempmax
 tempmin
 termios
+testgroup
 testime
 testinterval
 testtime
@@ -3741,6 +3747,7 @@ updateinfo
 upexia
 upower
 upquote
+upsAdvanceConfigShutoffDelay
 upsBypassCurrent
 upsBypassPower
 upsBypassVoltage
@@ -3823,6 +3830,7 @@ usleep
 usr
 utalk
 utf
+util
 utils
 uu
 uucp
@@ -3952,6 +3960,7 @@ xsl's
 xsltproc
 xstrdup
 xu
+xupsBypassVoltage
 xxxAP
 xxxx
 xxxxAP

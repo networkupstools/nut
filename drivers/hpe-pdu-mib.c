@@ -24,7 +24,7 @@
 #include "hpe-pdu-mib.h"
 #include "dstate.h"
 
-#define HPE_EPDU_MIB_VERSION      "0.34"
+#define HPE_EPDU_MIB_VERSION      "0.35"
 #define HPE_EPDU_MIB_SYSOID       ".1.3.6.1.4.1.232.165.7"
 #define HPE_EPDU_OID_MODEL_NAME	".1.3.6.1.4.1.232.165.7.1.2.1.3.0"
 
@@ -269,10 +269,10 @@ static snmp_info_t hpe_pdu_mib[] = {
 	snmp_info_default("input.L1.load", 0, 1.0, ".1.3.6.1.4.1.232.165.7.2.2.1.18.%i.1",
 		NULL, SU_FLAG_NEGINVALID | SU_FLAG_OK, NULL),
 	/* pdu2InputPhaseCurrentPercentLoad.0.2 = INTEGER: 0 */
-	snmp_info_default("input.L1.load", 0, 1.0, ".1.3.6.1.4.1.232.165.7.2.2.1.18.%i.2",
+	snmp_info_default("input.L2.load", 0, 1.0, ".1.3.6.1.4.1.232.165.7.2.2.1.18.%i.2",
 		NULL, SU_FLAG_NEGINVALID | SU_FLAG_OK, NULL),
 	/* pdu2InputPhaseCurrentPercentLoad.0.3 = INTEGER: 0 */
-	snmp_info_default("input.L1.load", 0, 1.0, ".1.3.6.1.4.1.232.165.7.2.2.1.18.%i.3",
+	snmp_info_default("input.L3.load", 0, 1.0, ".1.3.6.1.4.1.232.165.7.2.2.1.18.%i.3",
 		NULL, SU_FLAG_NEGINVALID | SU_FLAG_OK, NULL),
 
 	/* FIXME:
@@ -494,8 +494,8 @@ static snmp_info_t hpe_pdu_mib[] = {
 	snmp_info_default("input.L3.current.status", ST_FLAG_STRING, SU_INFOSIZE,
 		".1.3.6.1.4.1.232.165.7.2.2.1.12.%i.3",
 		NULL, SU_FLAG_OK, &hpe_pdu_threshold_status_info[0]),
-	snmp_info_default("L2.alarm", ST_FLAG_STRING, SU_INFOSIZE,
-		".1.3.6.1.4.1.232.165.7.2.2.1.12.%i.2",
+	snmp_info_default("L3.alarm", ST_FLAG_STRING, SU_INFOSIZE,
+		".1.3.6.1.4.1.232.165.7.2.2.1.12.%i.3",
 		NULL, SU_FLAG_OK, &hpe_pdu_threshold_current_alarms_info[0]),
 	/* pdu2InputPhaseCurrentThLowerWarning.0.3 = INTEGER: 0 */
 	snmp_info_default("input.L3.current.low.warning", ST_FLAG_RW, 0.001,
