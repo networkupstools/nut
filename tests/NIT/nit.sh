@@ -3430,10 +3430,21 @@ testcase_upsd_allow_no_device() {
 }
 
 testcase_upsd_offline_fsd() {
-    if ! isTestablePython || [ -z "${PYTHON}" ]; then
-        SKIPPED_FUNCS="$SKIPPED_FUNCS testcase_upsd_offline_fsd"
-        SKIPPED="`expr $SKIPPED + 1`"
-        return 0
+    if ! isTestablePython || [ -z "${PYTHON}" ] \
+    || ! $PYTHON -c 'from contextlib import closing; from socket import create_connection' >/dev/null 2>&1 ; then
+        case "${NIT_CASE}" in
+        testcase_upsd_offline_fsd)
+            log_error "[testcase_upsd_offline_fsd] Python with contextlib.closing and socket.create_connection is required"
+            FAILED="`expr $FAILED + 1`"
+            FAILED_FUNCS="$FAILED_FUNCS testcase_upsd_offline_fsd:missing-prerequisites"
+            ;;
+        *)
+            log_warn "[testcase_upsd_offline_fsd] SKIPPED: Python with contextlib.closing and socket.create_connection is unavailable"
+            SKIPPED="`expr $SKIPPED + 1`"
+            SKIPPED_FUNCS="$SKIPPED_FUNCS testcase_upsd_offline_fsd"
+            ;;
+        esac
+        return
     fi
 
     log_info "[testcase_upsd_offline_fsd] Check server-owned state with no driver"
@@ -3465,35 +3476,7 @@ testcase_upsd_offline_fsd() {
         ARG_FG="-F"
         upsd_start_loop testcase_upsd_offline_fsd || exit 1
         export TESTPASS_UPSMON_PRIMARY
-        $PYTHON - "$NUT_PORT" "$FSD_UPS" << 'PY'
-from contextlib import closing
-import os
-import socket
-import sys
-
-port, ups = sys.argv[1:]
-password = os.environ['TESTPASS_UPSMON_PRIMARY']
-with closing(socket.create_connection(('localhost', int(port)), 5)) as conn:
-    with closing(conn.makefile('rb')) as replies:
-        def command(text):
-            conn.sendall((text + '\n').encode('ascii'))
-            return replies.readline(1024).decode('ascii').rstrip('\r\n')
-
-        for request in ('USERNAME ' + ups, 'PASSWORD ' + password, 'LOGIN ' + ups):
-            if command(request).split()[:1] != ['OK']:
-                raise RuntimeError('Could not log in to the private UPS')
-        if command('GET VAR ' + ups + ' ups.status') != 'ERR DRIVER-NOT-CONNECTED':
-            raise RuntimeError('Expected a disconnected driver before FSD')
-        if command('FSD ' + ups) != 'OK FSD-SET':
-            raise RuntimeError('Private server did not accept FSD')
-        observed = (command('GET NUMLOGINS ' + ups), command('GET VAR ' + ups + ' ups.status'))
-        expected = ('NUMLOGINS ' + ups + ' 1', 'VAR ' + ups + ' ups.status "FSD"')
-        if observed != expected:
-            raise RuntimeError('Expected %r, received %r' % (expected, observed))
-        for request in ('GET VAR ' + ups + ' battery.charge', 'LIST VAR ' + ups):
-            if command(request) != 'ERR DRIVER-NOT-CONNECTED':
-                raise RuntimeError('Driver readings must still be unavailable for ' + request)
-PY
+        $PYTHON "${TOP_SRCDIR}/tests/NIT/upsd-offline-fsd.py" "$NUT_PORT" "$FSD_UPS"
     ); then
         PASSED="`expr $PASSED + 1`"
     else
