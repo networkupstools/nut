@@ -191,6 +191,7 @@
 # define NUTSCAN_SELECTION_SOURCE "nutscan-init.c"
 #endif
 #include NUTSCAN_SELECTION_SOURCE
+#include "nutscan-thread.c"
 #undef free
 extern void free(void *ptr);
 
@@ -226,6 +227,9 @@ static int reset_pending, script_calls, saved_allocs, saved_frees;
 static int diagnostic_count, diagnostic_resolved, diagnostic_fallback, diagnostic_verdict;
 static int mutex_inits, mutex_destroys, semaphore_inits, semaphore_destroys;
 static int semaphore_opens, semaphore_closes, semaphore_unlinks;
+#if defined HAVE_PTHREAD && (defined HAVE_SEMAPHORE_UNNAMED || defined HAVE_SEMAPHORE_NAMED)
+static int mutex_helper_initialized;
+#endif
 
 static void check(int condition, const char *what)
 {
@@ -807,7 +811,10 @@ static void exercise(int state, int hit, int success)
 	check(resolver_frees == (hit >= 0 ? 1 : 0), "resolver allocation freed once");
 	check((saved[active] != NULL) == (handles[active] && handles[active] != (lt_dlhandle)1), "saved path ownership");
 #ifdef HAVE_PTHREAD
-# ifdef HAVE_PTHREAD_TRYJOIN
+# if defined HAVE_SEMAPHORE_UNNAMED || defined HAVE_SEMAPHORE_NAMED
+	check(mutex_inits == old_mutex + !mutex_helper_initialized, "mutex helper initialization intercepted");
+	mutex_helper_initialized = 1;
+# elif defined HAVE_PTHREAD_TRYJOIN
 	check(mutex_inits == old_mutex + 1, "mutex init intercepted");
 # else
 	check(mutex_inits == old_mutex, "no unexpected mutex init");
@@ -830,6 +837,8 @@ static void exercise(int state, int hit, int success)
 static void scenario(int state, int hit, int success)
 {
 	int i, loaded, old_exits;
+	int old_mutex_destroys, old_semaphore_destroys;
+	int old_semaphore_closes, old_semaphore_unlinks;
 	int wants_trace = trace;
 	for (i = 0; i < ADAPTERS; i++) {
 		handles[i] = NULL;
@@ -849,6 +858,10 @@ static void scenario(int state, int hit, int success)
 	/* Actual re-entry: preserve handles, saved paths and raw availability. */
 	state = handles[active] == (lt_dlhandle)1 ? 1 : (handles[active] ? 2 : 0);
 	exercise(state, -1, -1);
+	old_mutex_destroys = mutex_destroys;
+	old_semaphore_destroys = semaphore_destroys;
+	old_semaphore_closes = semaphore_closes;
+	old_semaphore_unlinks = semaphore_unlinks;
 	loaded = handles[active] && handles[active] != (lt_dlhandle)1;
 	old_exits = exit_calls;
 	trace = 0;
@@ -858,7 +871,38 @@ static void scenario(int state, int hit, int success)
 	}
 	check(close_calls == loaded && exit_calls == old_exits + loaded, "teardown closes only loaded handle");
 	check(saved_allocs == saved_frees, "saved paths freed exactly once");
-	check(mutex_destroys == 0 && semaphore_destroys == 0 && semaphore_closes == 0 && semaphore_unlinks == 0, "no live OS teardown");
+	check(mutex_destroys == old_mutex_destroys
+		&& semaphore_destroys == old_semaphore_destroys
+		&& semaphore_closes == old_semaphore_closes
+		&& semaphore_unlinks == old_semaphore_unlinks,
+		"adapter unload leaves synchronization lifecycle unchanged");
+	nutscan_free();
+#ifdef HAVE_PTHREAD
+# if defined HAVE_SEMAPHORE_UNNAMED || defined HAVE_SEMAPHORE_NAMED
+	check(mutex_destroys == old_mutex_destroys + 1, "nutscan_free destroys helper mutex");
+	mutex_helper_initialized = 0;
+# elif defined HAVE_PTHREAD_TRYJOIN
+	check(mutex_destroys == old_mutex_destroys + 1, "nutscan_free destroys scanner mutex");
+# else
+	check(mutex_destroys == old_mutex_destroys, "nutscan_free has no mutex lifecycle");
+# endif
+# ifdef HAVE_SEMAPHORE_UNNAMED
+	check(semaphore_destroys == old_semaphore_destroys + 1
+		&& semaphore_closes == old_semaphore_closes
+		&& semaphore_unlinks == old_semaphore_unlinks,
+		"nutscan_free destroys unnamed semaphore");
+# elif defined HAVE_SEMAPHORE_NAMED
+	check(semaphore_destroys == old_semaphore_destroys
+		&& semaphore_closes == old_semaphore_closes + 1
+		&& semaphore_unlinks == old_semaphore_unlinks + 1,
+		"nutscan_free closes and unlinks named semaphore");
+# else
+	check(semaphore_destroys == old_semaphore_destroys
+		&& semaphore_closes == old_semaphore_closes
+		&& semaphore_unlinks == old_semaphore_unlinks,
+		"nutscan_free has no semaphore lifecycle");
+# endif
+#endif
 	trace = wants_trace;
 }
 
