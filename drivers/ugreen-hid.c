@@ -154,11 +154,11 @@ static info_lkp_t ugreen_runtime_info[] = {
 };
 
 /* PresentStatus.Discharging: the US3000 (tb firmware) reports this bit
- * set while ACPresent is also set and Charging is clear, with a full
- * battery and no load transfer, so the core would publish a misleading
+ * set while ACPresent is also set, both with a full battery and while
+ * recharging (Charging set), so the core would publish a misleading
  * "OL DISCHRG" around the clock.  The US2000 firmware never sets the bit
- * at all.  Only on-battery vs. on-mains is a live signal on this family,
- * so trust Discharging only while the device does not claim AC power.
+ * at all.  ACPresent and Charging are live on the US3000, Discharging is
+ * not, so trust Discharging only while the device does not claim AC power.
  * ACPresent precedes Discharging in report 0x01 and in the table below,
  * so the ONLINE bit seen here is current for the same report. */
 static const char *ugreen_discharging_fun(double value)
