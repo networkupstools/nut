@@ -57,7 +57,6 @@ $(top_builddir)/common/libcommon.la \
 $(top_builddir)/common/libparseconf.la \
 $(top_builddir)/clients/libupsclient-version.h \
 $(top_builddir)/clients/libupsclient.la \
-$(top_builddir)/clients/libupsclient-version.h \
 $(top_builddir)/clients/libnutclient.la \
 $(top_builddir)/clients/libnutclientstub.la \
 $(top_builddir)/tools/nut-scanner/nutscan-snmp.h \
