@@ -23,6 +23,26 @@ systemdsystemunit_DATA += \
         nut-sleep.service
 endif !WITH_LIBSYSTEMD_INHIBITOR
 
+if WITH_SYSTEMD_PRESET
+# Use the install list so preset policy is applied only to units we ship.
+# Skip masked units. A site preset can also name a masked template instance,
+# so process units separately and reload once even if a preset failed.
+.PHONY: apply-nut-presets
+apply-nut-presets:
+	$(AM_V_at)failed=0 ; reload_needed=false ; \
+	for unit in $(systemdsystemunit_DATA) ; do \
+		case "`$(SYSTEMD_SYSTEMCTL_PROGRAM) is-enabled \"$$unit\" 2>/dev/null`" in \
+			masked|masked-runtime) continue ;; \
+		esac ; \
+		$(SYSTEMD_SYSTEMCTL_PROGRAM) --no-reload preset "$$unit" || failed=1 ; \
+		reload_needed=true ; \
+	done ; \
+	if $$reload_needed ; then \
+		$(SYSTEMD_SYSTEMCTL_PROGRAM) daemon-reload || exit ; \
+	fi ; \
+	exit "$$failed"
+endif WITH_SYSTEMD_PRESET
+
 systemdtmpfiles_DATA = \
         nut-common-tmpfiles.conf
 
