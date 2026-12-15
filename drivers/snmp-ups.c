@@ -183,7 +183,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.43"
+#define DRIVER_VERSION	"1.44"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -3952,7 +3952,6 @@ static int su_setOID(int mode, const char *varname, const char *val)
 	snmp_info_t *su_info_p = NULL;
 	bool_t status;
 	int retval = STAT_SET_FAILED;
-	int cmd_offset = 0;	/* FIXME: Does not seem to be actually used! */
 	long value = -1;
 	/* normal (default), outlet, or outlet group variable */
 	snmp_info_flags_t vartype = 0;
@@ -4137,13 +4136,15 @@ static int su_setOID(int mode, const char *varname, const char *val)
 		}
 		/* adapt the OID */
 		if (su_info_p->OID != NULL) {
-			if (mode==SU_MODE_INSTCMD) {
-				/* Workaround buggy Eaton Pulizzi implementation
-				 * which have different offsets index for data & commands! */
-				if (su_info_p->flags & SU_CMD_OFFSET) {
-					cmd_offset++;
-					upsdebugx(3, "Adding command offset, now: %i", cmd_offset);
+			/* Pulizzi reserves outletControl.1 for the whole PDU.
+			 * Shift only the command OID index, after checking the
+			 * public outlet number against outlet.count. */
+			if (mode == SU_MODE_INSTCMD && (su_info_p->flags & SU_CMD_OFFSET)) {
+				if (item_number < 1 || item_number == INT_MAX) {
+					retval = STAT_INSTCMD_INVALID;
+					goto cleanup;
 				}
+				item_number++;
 			}
 
 			/* Special processing for daisychain:
