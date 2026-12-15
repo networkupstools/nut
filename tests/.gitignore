@@ -40,9 +40,9 @@
 /test_upsdconf.log
 /test_upsdconf.trs
 /selftest-rw/*
-/nutscan-selection-*test
-/nutscan-selection-*test.log
-/nutscan-selection-*test.trs
+/nutscan-*test
+/nutscan-*test.log
+/nutscan-*test.trs
 /nutlogtest-nofail.sh
 /nutlogtest
 /nutlogtest.log
