@@ -168,6 +168,15 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   loaded automatically, but its contents conflict with what `upsmon` needs
   to know, please specify `AUTHCONF = none` in `upsmon.conf`. [issue #3439]
 
+- If applying systemd presets fails, `make install-as-root` now reports
+  failure after processing the other units and attempting its usual
+  service restart. Previously it tried to enable a fixed set of services.
+  Check that monitoring is running. If a local preset conflicts with a
+  masked driver instance or alias, review the site policy. Correct the
+  reported error and rerun the target. If you used this target before,
+  check the enabled state of unrelated services whose local settings
+  differed from their presets. [PR #3947]
+
 - `nut-driver-enumerator` now preserves quotes and backslashes in normalized
   configuration output and decodes values once using NUT token syntax.
   Value queries omit trailing comments, take the first value token and

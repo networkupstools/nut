@@ -1659,6 +1659,7 @@ install-as-root: @dotMAKE@
 	 fi ; \
 	 if [ x"$(DESTDIR)" = x -o x"$(DESTDIR)" = x/ ] ; then \
 		applied_udev=false ; \
+		preset_failed=false ; \
 		if $(HAVE_SYSTEMD) ; then \
 			echo "$@: Activate default systemd layout, restart services:" >&2 ; \
 			if $(WITH_SYSTEMD_TMPFILES) ; then \
@@ -1671,12 +1672,10 @@ install-as-root: @dotMAKE@
 			fi ; \
 			echo "$@: Learn systemd definition changes" >&2 ; \
 			$(SYSTEMD_SYSTEMCTL_PROGRAM) daemon-reload || exit ; \
-			APPLIED_SYSTEMD_PRESET=false ; \
 			if $(WITH_SYSTEMD_PRESET) ; then \
-				echo "$@: Apply systemd enabled/disabled service presets" >&2 ; \
-				$(SYSTEMD_SYSTEMCTL_PROGRAM) preset-all && APPLIED_SYSTEMD_PRESET=true || APPLIED_SYSTEMD_PRESET=false ; \
-			fi ; \
-			if [ x"$${APPLIED_SYSTEMD_PRESET}" = x"false" ] ; then \
+				echo "$@: Apply systemd presets to installed NUT units" >&2 ; \
+				(cd "$(builddir)/scripts/systemd" && $(MAKE) $(AM_MAKEFLAGS) apply-nut-presets) || preset_failed=true ; \
+			else \
 				echo "$@: Apply systemd enabled/disabled service defaults in a legacy manner" >&2 ; \
 				$(SYSTEMD_SYSTEMCTL_PROGRAM) disable nut.target nut-driver.target nut-udev-settle.service nut-monitor nut-server nut-driver-enumerator.path nut-driver-enumerator.service || exit ; \
 				$(SYSTEMD_SYSTEMCTL_PROGRAM) enable  nut.target nut-driver.target nut-udev-settle.service nut-monitor nut-server nut-driver-enumerator.path nut-driver-enumerator.service || exit ; \
@@ -1695,6 +1694,10 @@ install-as-root: @dotMAKE@
 			true ; \
 		else \
 			udevadm control --reload-rules && udevadm trigger && applied_udev=true || true ; \
+		fi ; \
+		if $${preset_failed} ; then \
+			echo "$@: Failed to apply NUT systemd presets" >&2 ; \
+			exit 1 ; \
 		fi ; \
 	 fi ; \
 	 echo "$@: Finished SUCCESSFULLY" >&2
