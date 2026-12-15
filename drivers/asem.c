@@ -67,7 +67,7 @@
 #endif
 
 #define DRIVER_NAME	"ASEM"
-#define DRIVER_VERSION	"0.17"
+#define DRIVER_VERSION	"0.18"
 
 /* Valid on ASEM PB1300 UPS */
 #define BQ2060_ADDRESS	0x0B
@@ -124,7 +124,7 @@ void upsdrv_initinfo(void)
 	/* Get ManufacturerName */
 	memset(DeviceName_buffer, 0, 10);
 	i2c_status = i2c_smbus_read_block_data(upsfd, 0x20, DeviceName_buffer);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not read DeviceName block data");
 	}
 	i = 0;
@@ -169,19 +169,19 @@ void upsdrv_initinfo(void)
 
 	/* Set capacity mode in mA(h) */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x03);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not read BatteryMode word data");
 	}
 	/* Clear 15th bit */
 	i2c_status = i2c_smbus_write_word_data(upsfd, 0x03, i2c_status & ~0x8000);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not set BatteryMode word data");
 	}
 
 	/* Device name */
 	memset(buffer, 0, 10);
 	i2c_status = i2c_smbus_read_block_data(upsfd, 0x21, buffer);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not read DeviceName block data");
 	}
 	upsdebugx(1, "UPS model %s", (char *) buffer);
@@ -189,7 +189,7 @@ void upsdrv_initinfo(void)
 
 	/* Manufacturing date */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x1B);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not read ManufactureDate word data");
 	}
 	/* (Year - 1980) * 512 */
@@ -203,7 +203,7 @@ void upsdrv_initinfo(void)
 	/* Device chemistry */
 	memset(buffer, 0, 10);
 	i2c_status = i2c_smbus_read_block_data(upsfd, 0x22, buffer);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not read DeviceChemistry block data");
 	}
 	upsdebugx(1, "Battery chemistry %s", (char *) buffer);
@@ -211,7 +211,7 @@ void upsdrv_initinfo(void)
 
 	/* Serial number */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x1C);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		fatal_with_errno(EXIT_FAILURE, "Could not read SerialNumber block data");
 	}
 	upsdebugx(1, "Serial Number %d", i2c_status);
@@ -245,7 +245,7 @@ void upsdrv_updateinfo(void)
 #endif
 	/* Charger only supplies online/offline status */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x13);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read charger status word at address 0x13");
 		return;
@@ -266,7 +266,7 @@ void upsdrv_updateinfo(void)
 # pragma GCC diagnostic pop
 #endif
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x16);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read bq2060 status word at address 0x16");
 		return;
@@ -290,7 +290,7 @@ void upsdrv_updateinfo(void)
 
 	/* Charge percentage */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x0D);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read charge percentage from bq2060 at address 0x0D");
 		return;
@@ -300,7 +300,7 @@ void upsdrv_updateinfo(void)
 
 	/* Battery voltage in mV */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x09);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read voltage from bq2060 at address 0x09");
 		return;
@@ -310,7 +310,7 @@ void upsdrv_updateinfo(void)
 
 	/* Temperature in °K */
 	temperature = i2c_smbus_read_word_data(upsfd, 0x08);
-	if (temperature == -1) {
+	if (temperature < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read temperature from bq2060 at address 0x08");
 		return;
@@ -319,7 +319,7 @@ void upsdrv_updateinfo(void)
 
 	/* Current load in mA, positive for charge, negative for discharge */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x0A);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read current from bq2060 at address 0x0A");
 		return;
@@ -329,7 +329,7 @@ void upsdrv_updateinfo(void)
 
 	/* Current capacity */
 	i2c_status = i2c_smbus_read_word_data(upsfd, 0x0F);
-	if (i2c_status == -1) {
+	if (i2c_status < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read RemainingCapacity word data");
 		return;
@@ -339,7 +339,7 @@ void upsdrv_updateinfo(void)
 
 	/* Expected runtime capacity, averaged by gauge */
 	runtime_to_empty = i2c_smbus_read_word_data(upsfd, 0x12);
-	if (runtime_to_empty == -1) {
+	if (runtime_to_empty < 0) {
 		dstate_datastale();
 		upslogx(LOG_ERR, "Could not read AverageTimeToEmpty word data");
 		return;

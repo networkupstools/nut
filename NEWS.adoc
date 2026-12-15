@@ -342,6 +342,11 @@ https://github.com/networkupstools/nut/milestone/13
       failure causes than just a timeout; quieter retry logging to avoid
       severe syslog/journal thrashing. [PR #3571, #3414]
 
+ - `asem` now treats all negative I2C transfer results as errors.
+   A failed battery mode read stops startup before the driver writes
+   the mode back. A failed poll marks the last readings stale instead
+   of reporting errors as battery or power data. [PR #3948]
+
  - `bcmxcp` driver updates:
     * Validate current-alarm response lengths against the alarm map, preserving
       the last complete alarm state when a response is truncated or overlong.
