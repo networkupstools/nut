@@ -82,6 +82,14 @@ Sets/adds a NUT monitor.
 '<ups_ID>' '<host>[:<port>]' '<power_value>' '<user>' '<passwd>' '(\"master\"|\"slave\")'
 ----
 
+When editing `upsmon.conf`, *nutconf* preserves bare UPS names in existing
+`MONITOR` lines. They refer to localhost on the default port. Specify a
+host with the command-line options above. For a bracketed IPv6 address in
+the file, quote the entire UPS identifier so *nutconf* reads it as one
+field, for example `"rack@[::1]:4555"`. While *upsmon* also accepts the
+unquoted form, *nutconf* cannot read it as one field and refuses the
+edit to avoid losing the destination.
+
 *--set-listen* | *--add-listen* '<address>' '[<port>]'::
 Sets/adds linkman:upsd[8] daemon listen address.
 
