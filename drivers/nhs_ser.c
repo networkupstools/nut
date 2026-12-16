@@ -40,7 +40,7 @@
 #include <math.h>
 
 #define DRIVER_NAME     "NHS Nobreak Drivers"
-#define DRIVER_VERSION  "0.09"
+#define DRIVER_VERSION  "0.10"
 #define MANUFACTURER    "NHS Sistemas Eletronicos LTDA"
 
 #define DEFAULTBAUD     2400
@@ -4480,11 +4480,52 @@ static void interpret_pkt_data(void) {
 		}  /* end if */
 	}  /* end if */
 	else {
-		/* Check if MAINS (power) is not preset.
+		/*
+		 * OL OR OB IN EVERY STATUS
+		 *
+		 * WHAT WAS HERE
+		 *
+		 * Out of battery mode, three of the cases below published a status
+		 * with neither OL nor OB in it:
+		 *
+		 *   no usable mains                     "DISCHRG"
+		 *   mains present, charger on           "CHRG"
+		 *   mains present, charger off, with
+		 *   the fast network failure flag       "OB", without DISCHRG
+		 *
+		 * WHY IT CHANGED
+		 *
+		 * In docs/new-drivers.txt OL is "On line (mains is present)" and OB
+		 * is "On battery (mains is not present)"; CHRG and DISCHRG only say
+		 * what the batteries are doing. upsmon acts on OL, OB and LB and
+		 * takes no action on CHRG or DISCHRG: with "CHRG" alone it does not
+		 * see the UPS coming back on line, and with "DISCHRG" alone it does
+		 * not see it on battery, so "OB LB", the state that starts the
+		 * shutdown, is never reached through this branch. A unit charges
+		 * its batteries most of the time it is on mains, so "CHRG" alone
+		 * was the usual status of a healthy UPS.
+		 *
+		 * WHAT IS HERE NOW
+		 *
+		 *   no usable mains                     "OB DISCHRG", and LB when
+		 *                                       the UPS raises its low
+		 *                                       battery flag, as in battery
+		 *                                       mode above
+		 *   mains present, charger on           "OL CHRG"
+		 *   mains present, charger off, with
+		 *   the fast network failure flag       "OB DISCHRG"
+		 *   mains present, charger off          "OL", as before
+		 *
+		 * Battery mode, above, is not touched: "OB DISCHRG" and LB.
+		 *
+		 * Check if MAINS (power) is not preset.
 		 * Well, we can check pkt_data.s_network_failure too... */
 		if ((lastpktdata.vacinrms <= min_input_power) || (lastpktdata.s_network_failure)) {
 			upsdebugx(4, "UPS has power-in value %0.2f and min_input_power is %d, or network is in failure. Network failure is %d", lastpktdata.vacinrms, min_input_power, lastpktdata.s_network_failure);
+			status_set("OB");
 			status_set("DISCHRG");
+			if (lastpktdata.s_battery_low)
+				status_set("LB");
 		}  /* end if */
 		else {
 			/* MAINS is present. We need to check some situations.
@@ -4496,12 +4537,14 @@ static void interpret_pkt_data(void) {
 				upsdebugx(4, "UPS is on MAINS");
 				if (lastpktdata.s_charger_on) {
 					upsdebugx(4, "UPS Charging...");
+					status_set("OL");
 					status_set("CHRG");
 				}  /* end if */
 				else {
 					if ((lastpktdata.s_network_failure) || (lastpktdata.s_fast_network_failure)) {
 						upsdebugx(4, "UPS is on battery mode because network failure or fast network failure");
 						status_set("OB");
+						status_set("DISCHRG");
 					}  /* end if */
 					else {
 						upsdebugx(4, "All is OK. UPS is on ONLINE!");

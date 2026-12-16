@@ -568,6 +568,12 @@ https://github.com/networkupstools/nut/milestone/13
       that moment, so the output queue has nothing of its own to discard.
       It is there for a machine that stops inside that call, as reported
       for a Raspberry Pi 3. [PR #3836]
+    * Fixed `ups.status` out of battery mode, which could be published
+      with neither `OL` nor `OB`: a unit on mains with its charger on
+      reported only `CHRG`, and a unit without usable mains reported only
+      `DISCHRG`. They are now `OL CHRG` and `OB DISCHRG`, with `LB` when
+      the unit raises its low battery flag, so that `upsmon` sees the unit
+      on line or on battery in every case.
     * Added the `requesthwpkt` setting, to choose when the hardware
       information packet is requested again while the driver runs: only
       without a valid one or after a silence, as before (0, the default),
