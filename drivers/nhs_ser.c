@@ -920,9 +920,49 @@ static time_t         lastdp = 0;
  * "init_retry_delay", grows by "init_retry_step" after each repetition up to
  * "init_retry_max", and goes back to the start after a reconnection or when
  * a silence is noticed. send_extended counts the long requests already sent
- * in the present round; a round starts with the driver, after a
- * reconnection, when a silence is noticed and, with "requesthwpkt" = 1, when
- * mains returns from a failure.
+ * in the present round.
+ *
+ * WHEN A ROUND STARTS, AND THE COUNT WITH IT
+ *
+ * WHAT WAS HERE
+ *
+ * send_extended went back to 0 in two places only: after a reconnection
+ * (the port was opened again) and when a silence is noticed (no packet for
+ * longer than "silence_timeout"). The request made because of
+ * "requesthwpkt" = 1, when mains returns from a failure, did not clear it.
+ *
+ * WHY IT CHANGED
+ *
+ * With "init_packet" = 0 the driver sends the long request while
+ * send_extended is below "init_long_tries" (6 by default) and, after that,
+ * one of the three requests drawn at random. Only the answer to the long
+ * request (50 bytes) carries the serial number; the answers to the short
+ * and to the compatibility requests (18 bytes) do not.
+ *
+ * Each return of mains adds one to the count and nothing took it back. A
+ * driver that started with one long request had five left: from the sixth
+ * return of mains on, two requests in three brought an answer without the
+ * serial number, and device.serial and ups.serial lost it until a later
+ * request happened to be the long one.
+ * In a test against a simulated unit that loses mains every 3 seconds, the
+ * requests after the start were long, long, long, long, long, long,
+ * compatibility, short, long, short.
+ *
+ * WHAT IS HERE NOW
+ *
+ * A round starts in four places, and send_extended is 0 at each of them:
+ *
+ *   - when the driver starts (the initial value below);
+ *   - after a reconnection, in the function that reopens the port;
+ *   - when a silence is noticed, in upsdrv_updateinfo();
+ *   - with "requesthwpkt" = 1, when mains returns from a failure, where
+ *     hwpkt_wanted is set. This is the new one.
+ *
+ * In the same test the requests after the start are now all long.
+ *
+ * "requesthwpkt" = 2 asks after every reading and is not a round: there
+ * the count is not cleared, and the manual tells the user to prefer
+ * "init_packet" = 3.
  */
 static unsigned int   init_long_tries = DEFAULT_INIT_LONG_TRIES;
 static unsigned int   init_retry_delay_ms = DEFAULT_INIT_RETRY_DELAY_MS;
@@ -4538,13 +4578,32 @@ static void interpret_pkt_data(void) {
 			 * then the UPS goes to BATTERY, and that case was
 			 * already taken by the "if" above.
 			 *
-			 * There was one more test here, "vacinrms >
-			 * min_input_power", with an "else" for the opposite
-			 * ("Energy is below limit", LB alone or OB alone). That
-			 * "else" could never run: this point is only reached
-			 * when the "if" above found vacinrms above
-			 * min_input_power. The test and its "else" were removed;
-			 * what was inside the test is below, unchanged.
+			 * A TEST THAT WAS REMOVED
+			 *
+			 * WHAT WAS HERE
+			 *
+			 *   if (lastpktdata.vacinrms > min_input_power) {
+			 *       ... what is below ...
+			 *   }
+			 *   else {
+			 *       "Energy is below limit": LB alone when the low
+			 *       battery flag was set, OB alone otherwise
+			 *   }
+			 *
+			 * WHY IT CHANGED
+			 *
+			 * This point is only reached when the "if" above found
+			 * vacinrms above min_input_power and no network failure
+			 * flag, so the test was always true and its "else" could
+			 * never run. Had it run, it would have published LB
+			 * without OB, which upsmon does not take as a UPS on
+			 * battery.
+			 *
+			 * WHAT IS HERE NOW
+			 *
+			 * The test and its "else" are gone. What was inside the
+			 * test is below, one indentation level to the left and
+			 * otherwise as it was.
 			 */
 			upsdebugx(4, "UPS is on MAINS");
 			if (lastpktdata.s_charger_on) {
@@ -4563,12 +4622,30 @@ static void interpret_pkt_data(void) {
 					status_set("OL");
 				}  /* end else */
 			}  /* end else */
-			/* The low battery flag of the UPS is LB whatever the rest
-			 * of the status says. With mains present it only raised
-			 * the alarm "LOW BATTERY" and LB was left out, so a unit
-			 * recharging empty batteries looked the same as one with
-			 * full batteries. upsmon only shuts down on OB with LB,
-			 * so LB beside OL starts nothing by itself. */
+			/*
+			 * LB WITH MAINS PRESENT
+			 *
+			 * WHAT WAS HERE
+			 *
+			 * Nothing: with mains present the low battery flag of the
+			 * data packet only raised the alarm "LOW BATTERY", further
+			 * down, and ups.status was "OL" or "OL CHRG" without LB.
+			 *
+			 * WHY IT CHANGED
+			 *
+			 * In docs/new-drivers.txt LB is "Low battery", by itself,
+			 * and the other branches above already publish it from
+			 * this same flag. Left out here, a unit recharging empty
+			 * batteries right after mains returned had the same
+			 * status as one with full batteries.
+			 *
+			 * WHAT IS HERE NOW
+			 *
+			 * LB is added to whatever was set above: "OL LB",
+			 * "OL CHRG LB", "OB DISCHRG LB". upsmon starts the
+			 * shutdown on OB together with LB, so LB beside OL starts
+			 * nothing by itself.
+			 */
 			if (lastpktdata.s_battery_low)
 				status_set("LB");
 		}  /* end else */
@@ -4802,12 +4879,37 @@ static void interpret_pkt_data(void) {
 	dstate_setinfo("input.voltage.minimum", "%0.2f", lastpktdata.vacinrmsmin);
 
 	if (got_hwinfo) {
-		/* ups.beeper.status is a word in NUT: "enabled", "disabled" or
-		 * "muted" (docs/nut-names.txt). It was published here as 1 or 0,
-		 * the negation of the "buzzer disabled" flag of the hardware
-		 * packet, which no client understands. The flag only says whether
-		 * the buzzer is disabled, so the two words below are the ones the
-		 * driver can tell apart. */
+		/*
+		 * UPS.BEEPER.STATUS AS A WORD
+		 *
+		 * WHAT WAS HERE
+		 *
+		 *   dstate_setinfo("ups.beeper.status", "%d", !c_buzzer_disable);
+		 *
+		 * The variable was published as the number 1 (buzzer in use) or 0
+		 * (buzzer disabled), the negation of the "buzzer disabled" flag of
+		 * the hardware packet.
+		 *
+		 * WHY IT CHANGED
+		 *
+		 * docs/nut-names.txt defines the variable as "UPS beeper status
+		 * (enabled, disabled or muted)", and the other drivers publish
+		 * those words (blazer.c, for one). "1" and "0" are not among
+		 * them, so a client that looks for "enabled" or "disabled" found
+		 * neither.
+		 *
+		 * WHAT IS HERE NOW
+		 *
+		 *   flag "buzzer disabled" = 0   "enabled"
+		 *   flag "buzzer disabled" = 1   "disabled"
+		 *
+		 * "muted" (silenced for the present alarm only) is never
+		 * published: the hardware packet has one flag for the buzzer and
+		 * it only says whether the buzzer is disabled.
+		 *
+		 * The flag itself is still published, as before, in
+		 * experimental.nhs.hw.c_buzzer_disable.
+		 */
 		dstate_setinfo("ups.beeper.status", "%s", lastpkthwinfo.c_buzzer_disable ? "disabled" : "enabled");
 
 		vin_underv = lastpkthwinfo.s_220V_in ? lastpkthwinfo.undervoltagein220V : lastpkthwinfo.undervoltagein120V;
@@ -5905,19 +6007,12 @@ void upsdrv_updateinfo(void) {
 										else if (mains_was_lost) {
 											mains_was_lost = false;
 											hwpkt_wanted = true;
-											/* A new round of requests starts
-											 * here, so the count of long
-											 * requests starts again, as it
-											 * does after a silence and after
-											 * a reconnection. It was left as
-											 * it stood: with "init_packet" =
-											 * 0 every return of mains used
-											 * up one of the "init_long_tries"
-											 * long requests and, once they
-											 * were gone, the request was
-											 * drawn among the three, two of
-											 * which bring an answer without
-											 * the serial number. */
+											/* A round of requests starts
+											 * here: the count of long
+											 * requests starts again. See
+											 * "WHEN A ROUND STARTS, AND THE
+											 * COUNT WITH IT" at the
+											 * declaration of send_extended. */
 											send_extended = 0;
 										}  /* end else if */
 									}  /* end if */
