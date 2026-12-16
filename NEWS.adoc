@@ -573,8 +573,11 @@ https://github.com/networkupstools/nut/milestone/13
       reported only `CHRG`, and a unit without usable mains reported only
       `DISCHRG`. They are now `OL CHRG` and `OB DISCHRG`, with `LB` when
       the unit raises its low battery flag, so that `upsmon` sees the unit
-      on line or on battery in every case. `LB` is also reported beside
-      `OL` when the unit raises that flag with mains present.
+      on line or on battery in every case.
+    * Added the `lb_on_mains` setting, for the low battery flag of the UPS
+      while mains is present: it only raises the `LOW BATTERY` alarm, as
+      before (0, the default), or it also adds `LB` to `ups.status`
+      beside `OL` (1).
     * Fixed `ups.beeper.status`, which was published as `1` or `0`: it is
       now `enabled` or `disabled`, the words NUT defines for it.
     * Fixed the request of the hardware information packet with

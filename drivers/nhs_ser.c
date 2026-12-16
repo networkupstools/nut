@@ -63,6 +63,7 @@
 #define DEFAULTINITPACKET  0    /* hardware packet requested: 0 compatibility, short and long in a row, 1 compatibility, 2 short, 3 long */
 #define DEFAULTREQHWPKT    0    /* hardware packet requested again while running: 0 only without one or after a silence, 1 also when mains returns from a failure, 2 also after every reading */
 #define DEFAULTSTOPPACKET  1    /* stop requests before the start sequence and on exit: 1 sent, 0 never sent */
+#define DEFAULTLBONMAINS   0    /* low battery flag of the UPS with mains present: 0 only raises the alarm, 1 also puts LB in ups.status */
 #define DEFAULTINVERTBITS  1    /* flags packed in a byte: 1 flag n is bit n (inverted), 0 flag n is bit 7 - n */
 #define DEFAULTWARNFACTOR  2.0  /* warning margin of an input threshold, in times the critical one, when both percentages are equal */
 #define DEFAULTCHARGERMA   30   /* charger current, in mA, of each unit of the reading: the protocol says 25 units = 750mA */
@@ -1069,6 +1070,32 @@ static unsigned int   init_packet = DEFAULTINITPACKET;
 static unsigned int   request_hwpkt = DEFAULTREQHWPKT;
 static bool           mains_was_lost = false;  /* requesthwpkt = 1: a mains failure was seen and not yet followed by a request */
 static bool           hwpkt_wanted = false;    /* requesthwpkt = 1: mains is back, a request is due until a valid hardware packet arrives */
+
+/*
+ * What the low battery flag of the UPS does while mains is present, from
+ * "lb_on_mains" in ups.conf:
+ *
+ *   0  as before, and the default: it raises the alarm "LOW BATTERY" and
+ *      ups.status stays "OL" or "OL CHRG";
+ *   1  it also puts LB in ups.status: "OL LB", "OL CHRG LB".
+ *
+ * WHY
+ *
+ * In docs/new-drivers.txt LB is "Low battery", by itself, and without mains
+ * the driver already publishes it from this same flag. With mains present
+ * it never did, so a unit recharging empty batteries right after mains
+ * returned has the same status as one with full batteries. Someone who
+ * wants to see that in ups.status sets 1; the default keeps the status that
+ * every version until now has published, because a script or a monitoring
+ * rule may already count on it.
+ *
+ * upsmon starts the shutdown on OB together with LB, so with 1 the LB
+ * beside OL starts nothing by itself.
+ *
+ * Without mains nothing depends on this setting: LB is published with OB,
+ * as before. See where ups.status is put together, in interpret_pkt_data().
+ */
+static unsigned int   lb_on_mains = DEFAULTLBONMAINS;
 
 /*
  * Whether the stop requests are sent, from "stop_packet" in ups.conf: 1 (the
@@ -3824,6 +3851,7 @@ void upsdrv_initinfo(void) {
 
 	init_packet = get_flag_option("init_packet", DEFAULTINITPACKET);
 	request_hwpkt = get_flag_option("requesthwpkt", DEFAULTREQHWPKT);
+	lb_on_mains = get_flag_option("lb_on_mains", DEFAULTLBONMAINS);
 
 	/* TODO: Any instant commands? */
 
@@ -4069,6 +4097,10 @@ static void parse_model_options(void)
 	value = getval("requesthwpkt");
 	if (value && strcmp(value, "0") != 0 && strcmp(value, "1") != 0 && strcmp(value, "2") != 0)
 		fatalx(EXIT_FAILURE, "Invalid requesthwpkt value '%s': expected 0 (hardware packet requested again only without one or after a silence), 1 (also when mains returns from a failure) or 2 (also after every reading)", value);
+
+	value = getval("lb_on_mains");
+	if (value && strcmp(value, "0") != 0 && strcmp(value, "1") != 0)
+		fatalx(EXIT_FAILURE, "Invalid lb_on_mains value '%s': expected 0 (the low battery flag with mains present only raises the alarm) or 1 (it also puts LB in ups.status)", value);
 
 	/*
 	 * Runtime calibration: four numbers, the runtime in seconds and the load
@@ -4557,8 +4589,8 @@ static void interpret_pkt_data(void) {
 		 *   mains present, charger off, with
 		 *   the fast network failure flag       "OB DISCHRG"
 		 *   mains present, charger off          "OL", as before
-		 *   mains present, low battery flag     LB beside the above; it
-		 *                                       was left out
+		 *   mains present, low battery flag     as before, no LB, unless
+		 *                                       "lb_on_mains = 1"
 		 *
 		 * Battery mode, above, is not touched: "OB DISCHRG" and LB.
 		 *
@@ -4631,22 +4663,14 @@ static void interpret_pkt_data(void) {
 			 * data packet only raised the alarm "LOW BATTERY", further
 			 * down, and ups.status was "OL" or "OL CHRG" without LB.
 			 *
-			 * WHY IT CHANGED
-			 *
-			 * In docs/new-drivers.txt LB is "Low battery", by itself,
-			 * and the other branches above already publish it from
-			 * this same flag. Left out here, a unit recharging empty
-			 * batteries right after mains returned had the same
-			 * status as one with full batteries.
-			 *
 			 * WHAT IS HERE NOW
 			 *
-			 * LB is added to whatever was set above: "OL LB",
-			 * "OL CHRG LB", "OB DISCHRG LB". upsmon starts the
-			 * shutdown on OB together with LB, so LB beside OL starts
-			 * nothing by itself.
+			 * The same, unless ups.conf has "lb_on_mains = 1". With it
+			 * LB is added to what was set above: "OL LB",
+			 * "OL CHRG LB". The reasons and the two values are at the
+			 * declaration of lb_on_mains.
 			 */
-			if (lastpktdata.s_battery_low)
+			if (lb_on_mains && lastpktdata.s_battery_low)
 				status_set("LB");
 		}  /* end else */
 	}  /* end else */
@@ -6463,6 +6487,8 @@ void upsdrv_makevartable(void) {
 	 *                     driver runs
 	 *   stop_packet       whether the stop requests are sent before the
 	 *                     start sequence and on exit
+	 *   lb_on_mains       whether the low battery flag of the UPS puts LB
+	 *                     in ups.status while mains is present
 	 *   command_delay     pause after each request of those sequences
 	 *   silence_timeout   time without a packet before the data are given
 	 *                     as stale
@@ -6476,6 +6502,7 @@ void upsdrv_makevartable(void) {
 	addvar(VAR_VALUE, "init_packet", "Hardware packet requested from the UPS: 0 compatibility, short and long in a row (default), 1 compatibility only, 2 short only, 3 long only");
 	addvar(VAR_VALUE, "requesthwpkt", "Hardware packet requested again while the driver runs: 0 only without one or after a silence (default), 1 also when mains returns from a failure, 2 also after every reading");
 	addvar(VAR_VALUE, "stop_packet", "Stop requests sent to the UPS before the start sequence and on exit: 1 sent (default), 0 never sent");
+	addvar(VAR_VALUE, "lb_on_mains", "Low battery flag of the UPS with mains present: 0 only raises the alarm (default), 1 also puts LB in ups.status");
 	addvar(VAR_VALUE, "command_delay", "Pause after each request of the start and stop sequences: 0 to 2000 ms (default: 1000)");
 	addvar(VAR_VALUE, "silence_timeout", "Time without a packet from the UPS before the data are given as stale and the hardware packet is requested again: 1 to 3600 s, 0 never (default: 10)");
 	addvar(VAR_VALUE, "init_long_tries", "Long requests for the hardware packet before one of the three requests is picked at random, with init_packet = 0: 0 to 100 (default: 6)");
