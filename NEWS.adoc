@@ -573,19 +573,19 @@ https://github.com/networkupstools/nut/milestone/13
       reported only `CHRG`, and a unit without usable mains reported only
       `DISCHRG`. They are now `OL CHRG` and `OB DISCHRG`, with `LB` when
       the unit raises its low battery flag, so that `upsmon` sees the unit
-      on line or on battery in every case.
+      on line or on battery in every case. [PR #3953]
     * Added the `lb_on_mains` setting, for the low battery flag of the UPS
       while mains is present: it only raises the `LOW BATTERY` alarm, as
       before (0, the default), or it also adds `LB` to `ups.status`
-      beside `OL` (1).
+      beside `OL` (1). [PR #3953]
     * Fixed `ups.beeper.status`, which was published as `1` or `0`: it is
-      now `enabled` or `disabled`, the words NUT defines for it.
+      now `enabled` or `disabled`, the words NUT defines for it. [PR #3953]
     * Fixed the request of the hardware information packet with
       `requesthwpkt = 1` and `init_packet = 0`: every return of mains used
       up one of the `init_long_tries` long requests, and after some mains
       failures the request was drawn among the three, two of which bring
       an answer without the serial number. The count now starts again at
-      every return of mains.
+      every return of mains. [PR #3953]
     * Added the `requesthwpkt` setting, to choose when the hardware
       information packet is requested again while the driver runs: only
       without a valid one or after a silence, as before (0, the default),
