@@ -4517,6 +4517,8 @@ static void interpret_pkt_data(void) {
 		 *   mains present, charger off, with
 		 *   the fast network failure flag       "OB DISCHRG"
 		 *   mains present, charger off          "OL", as before
+		 *   mains present, low battery flag     LB beside the above; it
+		 *                                       was left out
 		 *
 		 * Battery mode, above, is not touched: "OB DISCHRG" and LB.
 		 *
@@ -4533,36 +4535,42 @@ static void interpret_pkt_data(void) {
 			/* MAINS is present. We need to check some situations.
 			 * NHS only charge if have more than min_input_power.
 			 * If MAINS is less than or equal to min_input_power,
-			 * then the UPS goes to BATTERY
+			 * then the UPS goes to BATTERY, and that case was
+			 * already taken by the "if" above.
+			 *
+			 * There was one more test here, "vacinrms >
+			 * min_input_power", with an "else" for the opposite
+			 * ("Energy is below limit", LB alone or OB alone). That
+			 * "else" could never run: this point is only reached
+			 * when the "if" above found vacinrms above
+			 * min_input_power. The test and its "else" were removed;
+			 * what was inside the test is below, unchanged.
 			 */
-			if (lastpktdata.vacinrms > min_input_power) {
-				upsdebugx(4, "UPS is on MAINS");
-				if (lastpktdata.s_charger_on) {
-					upsdebugx(4, "UPS Charging...");
-					status_set("OL");
-					status_set("CHRG");
-				}  /* end if */
-				else {
-					if ((lastpktdata.s_network_failure) || (lastpktdata.s_fast_network_failure)) {
-						upsdebugx(4, "UPS is on battery mode because network failure or fast network failure");
-						status_set("OB");
-						status_set("DISCHRG");
-					}  /* end if */
-					else {
-						upsdebugx(4, "All is OK. UPS is on ONLINE!");
-						status_set("OL");
-					}  /* end else */
-				}  /* end else */
+			upsdebugx(4, "UPS is on MAINS");
+			if (lastpktdata.s_charger_on) {
+				upsdebugx(4, "UPS Charging...");
+				status_set("OL");
+				status_set("CHRG");
 			}  /* end if */
 			else {
-				/* Energy is below limit.
-				* Nobreak is probably in battery mode... */
-				if (lastpktdata.s_battery_low)
-					status_set("LB");
-				else
-					/* ...or network failure */
+				if ((lastpktdata.s_network_failure) || (lastpktdata.s_fast_network_failure)) {
+					upsdebugx(4, "UPS is on battery mode because network failure or fast network failure");
 					status_set("OB");
+					status_set("DISCHRG");
+				}  /* end if */
+				else {
+					upsdebugx(4, "All is OK. UPS is on ONLINE!");
+					status_set("OL");
+				}  /* end else */
 			}  /* end else */
+			/* The low battery flag of the UPS is LB whatever the rest
+			 * of the status says. With mains present it only raised
+			 * the alarm "LOW BATTERY" and LB was left out, so a unit
+			 * recharging empty batteries looked the same as one with
+			 * full batteries. upsmon only shuts down on OB with LB,
+			 * so LB beside OL starts nothing by itself. */
+			if (lastpktdata.s_battery_low)
+				status_set("LB");
 		}  /* end else */
 	}  /* end else */
 
