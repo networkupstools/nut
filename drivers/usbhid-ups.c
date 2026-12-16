@@ -86,6 +86,7 @@ static subdriver_t *subdriver_list[] = {
 	&arduino_subdriver,
 	&belkin_subdriver,
 	&cps_subdriver,
+	&ces_subdriver,
 	&delta_ups_subdriver,
 	&ecoflow_subdriver,
 	&ever_subdriver,
@@ -1655,7 +1656,7 @@ void upsdrv_initinfo(void)
 		if (val) {
 			long	l = strtol(val, NULL, 10);
 #if !((defined SHUT_MODE) && SHUT_MODE)
-			if (subdriver == &cps_subdriver
+			if ((subdriver == &cps_subdriver || subdriver == &ces_subdriver)
 			 && (l < 60 || l % 60)
 			) {
 				upslogx(LOG_WARNING, "CPS devices tend to round delays by 60 sec down (ondelay=120 is the suggested minimum; see more in the man page)");
@@ -1671,7 +1672,7 @@ void upsdrv_initinfo(void)
 		if (val) {
 			long	l = strtol(val, NULL, 10);
 #if !((defined SHUT_MODE) && SHUT_MODE)
-			if (subdriver == &cps_subdriver
+			if ((subdriver == &cps_subdriver || subdriver == &ces_subdriver)
 			 && (l > 0 && (l < 60 || l % 60))
 			) {
 				/* Note: zero and negative values may
@@ -1710,7 +1711,7 @@ void upsdrv_initinfo(void)
 	} else {
 		/* note, there is also 'pollinterval'/poll_interval (C var)
 		 * common delay between main.c loops */
-		if (subdriver == &cps_subdriver) {
+		if (subdriver == &cps_subdriver || subdriver == &ces_subdriver) {
 			upslogx(LOG_INFO, "Defaulting '%s' to %d for CPS devices",
 				HU_VAR_POLLFREQ, DEFAULT_POLLFREQ_CPS);
 			pollfreq = DEFAULT_POLLFREQ_CPS;
@@ -1725,7 +1726,7 @@ void upsdrv_initinfo(void)
 		use_interrupt_pipe = FALSE;
 #if !((defined SHUT_MODE) && SHUT_MODE)
 	} else {
-		if (subdriver == &cps_subdriver) {
+		if (subdriver == &cps_subdriver || subdriver == &ces_subdriver) {
 			upslogx(LOG_WARNING, "You may want to set 'pollonly' "
 				"flag on CPS devices");
 		}
