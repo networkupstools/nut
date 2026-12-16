@@ -1450,6 +1450,8 @@ https://github.com/networkupstools/nut/milestone/13
     * Added a `clean_exit()` handler similar to that in `upsmon`. [PR #3499]
 
  - `upsd` data server updates:
+    * Keep the forced shutdown flag and login count available to monitors
+      when a UPS driver disconnects or its data goes stale. [PR #3935]
     * Escape variable and command descriptions from `cmdvartab` when sending
       `DESC` and `CMDDESC` responses, so embedded quotes, backslashes and
       hashes are decoded correctly by clients. [PR #3629]
