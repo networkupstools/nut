@@ -920,7 +920,9 @@ static time_t         lastdp = 0;
  * "init_retry_delay", grows by "init_retry_step" after each repetition up to
  * "init_retry_max", and goes back to the start after a reconnection or when
  * a silence is noticed. send_extended counts the long requests already sent
- * in the present round.
+ * in the present round; a round starts with the driver, after a
+ * reconnection, when a silence is noticed and, with "requesthwpkt" = 1, when
+ * mains returns from a failure.
  */
 static unsigned int   init_long_tries = DEFAULT_INIT_LONG_TRIES;
 static unsigned int   init_retry_delay_ms = DEFAULT_INIT_RETRY_DELAY_MS;
@@ -4792,7 +4794,13 @@ static void interpret_pkt_data(void) {
 	dstate_setinfo("input.voltage.minimum", "%0.2f", lastpktdata.vacinrmsmin);
 
 	if (got_hwinfo) {
-		dstate_setinfo("ups.beeper.status", "%d", !lastpkthwinfo.c_buzzer_disable);
+		/* ups.beeper.status is a word in NUT: "enabled", "disabled" or
+		 * "muted" (docs/nut-names.txt). It was published here as 1 or 0,
+		 * the negation of the "buzzer disabled" flag of the hardware
+		 * packet, which no client understands. The flag only says whether
+		 * the buzzer is disabled, so the two words below are the ones the
+		 * driver can tell apart. */
+		dstate_setinfo("ups.beeper.status", "%s", lastpkthwinfo.c_buzzer_disable ? "disabled" : "enabled");
 
 		vin_underv = lastpkthwinfo.s_220V_in ? lastpkthwinfo.undervoltagein220V : lastpkthwinfo.undervoltagein120V;
 		vin_overv = lastpkthwinfo.s_220V_in ? lastpkthwinfo.overvoltagein220V : lastpkthwinfo.overvoltagein120V;
@@ -5889,6 +5897,20 @@ void upsdrv_updateinfo(void) {
 										else if (mains_was_lost) {
 											mains_was_lost = false;
 											hwpkt_wanted = true;
+											/* A new round of requests starts
+											 * here, so the count of long
+											 * requests starts again, as it
+											 * does after a silence and after
+											 * a reconnection. It was left as
+											 * it stood: with "init_packet" =
+											 * 0 every return of mains used
+											 * up one of the "init_long_tries"
+											 * long requests and, once they
+											 * were gone, the request was
+											 * drawn among the three, two of
+											 * which bring an answer without
+											 * the serial number. */
+											send_extended = 0;
 										}  /* end else if */
 									}  /* end if */
 								}  /* end if */
