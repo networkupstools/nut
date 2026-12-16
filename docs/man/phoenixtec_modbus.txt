@@ -1,0 +1,145 @@
+PHOENIXTEC_MODBUS(8)
+====================
+
+NAME
+----
+
+phoenixtec_modbus - Modbus TCP driver for Phoenixtec Innova IoT RT UPSes
+
+SYNOPSIS
+--------
+
+*phoenixtec_modbus* -h
+
+*phoenixtec_modbus* -a 'UPS_NAME' ['OPTIONS']
+
+NOTE: This man page only documents the hardware-specific features of the
+*phoenixtec_modbus* driver.  For information about the core driver, see
+linkman:nutupsdrv[8].
+
+SUPPORTED HARDWARE
+------------------
+
+*phoenixtec_modbus* supports communicating with the built in Ethernet port of
+the Phoenixtec Innova Unity IoT RT series of UPSes and various rebadged models
+including at least the Chase Power Platinum RT IoT series.
+
+CABLING
+-------
+
+This driver is for modbus TCP using the UPS' built in Ethernet port only.
+
+For use with the built in USB port, see linkmanext:usbhid-ups[8].
+For use with the built in RS-232 port, see linkmanext:nutdrv_qx[8].
+For use with the optional SNMP line card, see linkmanext:snmp-ups[8].
+For use with the built in dry contact ports or optional AS400 line card, see
+linkmanext:genericups[8].
+
+This driver could easily be extended to work with modbus RTU over RS-485 (on
+OSes that support it) using the optional RS-485 line card, but making that work
+would require an RS-485 line card to test with (and I don't have one here).
+
+EXTRA ARGUMENTS
+---------------
+
+This driver also supports the following optional settings:
+
+*port*='hostname[:port]'::
+Set the hostname or IP address and port number of the UPS.
+There is no default 'hostname', but the default 'port' is 502.
+If 'hostname' is given as an IPv6 literal, it must be enclosed in brackets,
+like so:
++
+----
+:; phoenixtec_modbus -x port='[::1]:1502'
+----
+
+INSTANT COMMANDS
+----------------
+
+This driver support the following instant commands:
+
+test.battery.start::
+execute a standard battery test.
+
+test.battery.start.deep::
+execute a reserve battery test.
+
+test.battery.stop::
+abort any battery test in progress.
+
+INSTALLATION
+------------
+
+This driver is only built if libmodbus is present at configuration time and
+the "--without-modbus" configure option is not given.
+
+To enable Modbus TCP on the UPS for the first time, from its front panel first
+enable "Modbus TCP" in the "Settings" menu, then run the "Reset com card" tool
+from the "Control" menu.
+The UPS will then obtain its IP address by DHCP (there is no equivalent front
+panel setting).
+
+
+SECURITY CONSIDERATIONS
+-----------------------
+
+WARNING: In addition to modbus TCP, the built in Ethernet port on these UPSes
+also speaks other protocols for integration with the vendors' cloud/app
+ecosystem.
+As such, as soon as it acquires an IP address from a DHCP server it will
+attempt to contact remote servers (even if the "IOT" setting has been disabled
+from the front panel).
+Therefore the built in Ethernet port should only be attached to *isolated*
+networks with *no route* to the Internet.
+
+KNOWN ISSUES AND BUGS
+---------------------
+
+Whilst the read/write variables "ups.delay.start" or "ups.delay.shutdown" are
+supported, it is not recommended to write to them, as doing so seems to have
+the undocumented side effect of putting the UPS into BYPASS mode the specified
+number of seconds after the command is issued.
+
+The value of the read-only variable "battery.voltage.nominal" bears no
+resemblance to reality.
+
+It is assumed that the quirks mentioned in the two paragraphs above are due to
+bugs in the current firmware release (00.02.17324).
+Hopefully they will be fixed in a future release.
+
+The read-only variable "battery.packs" only counts the number of battery packs
+in the UPS itself: battery packs in any connected external battery modules are
+not counted.
+
+The read-only variables "outlet.count" and "outlet.switchable" refer to load
+*segments* (whole groups of outlets), not to individual outlets, as these UPSes
+only support counting/switching entire segments (not individual outlets).
+The values of those variables are for information purposes only: this driver
+does not support switching load segments on or off (as the vendor's modbus
+protocol documentation does not include any information on how to do so).
+
+AUTHORS
+-------
+
+* Jack Burton <jack@saosce.com.au>
+
+SEE ALSO
+--------
+
+The core driver:
+~~~~~~~~~~~~~~~~
+
+linkman:nutupsdrv[8], linkman:ups.conf[5]
+
+Internet resources:
+~~~~~~~~~~~~~~~~~~~
+
+* The NUT (Network UPS Tools) home page: https://www.networkupstools.org/
+* The libmodbus home page: http://libmodbus.org
+* More information about Phoenixtec Innova Unity IoT RT series UPSes can be
+  found at:
+  https://www.phoenixtecpower.com/content/dam/phoenixtec/brochure/online-ups/innova-unity-iot-rt-1-20k/innova-unity-iot-rt-1-20-kva.pdf
+* More information about Chase Power Platinum RT IoT series UPSes can be found
+  at:
+  https://chasepower.com.au/wp-content/uploads/datasheets/UPS_Platinum_RT_1_-_3_Series.pdf
