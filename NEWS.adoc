@@ -1153,6 +1153,12 @@ https://github.com/networkupstools/nut/milestone/13
       (VA). The `apc_ats` mapping skips unsupported input voltage, input and
       output frequency, and bank voltage readings. [PR #3902]
 
+ - Introduced a new NUT driver named `phoenixtec_modbus` which provides
+   Modbus TCP support for communicating with the built in Ethernet port on
+   Phoenixtec Innova Unity IoT RT range of online UPSes and various rebadged
+   models including at least the Chase Power Platinum RT IoT series (as sold
+   in Australia).
+
  - `upsdrvctl` tool updates:
     * Previously when looping to start a driver (and initially failing), we
       checked if it completed the start-up during cool-down delay only when

@@ -252,6 +252,8 @@
 "Borri"	"ups"	"2"	"B500-060-B/B500-100-B/B500-060-C/B500-100-C"	"USB"	"blazer_usb"
 "Borri"	"ups"	"2"	"B500-R060-B/B500-R100-B"	"USB"	"blazer_usb"
 "Borri"	"ups"	"2"	"B500EVO-100-B/B500EVO-200-B"	"USB"	"blazer_usb"
+"Chase Power"	"ups"	"2"	"Platinum RT IoT 3K"	"Ethernet"	"phoenixtec_modbus"	#https://chasepower.com.au/wp-content/uploads/datasheets/UPS_Platinum_RT_1_-_3_Series.pdf
+"Chase Power"	"ups"	"2"	"Platinum RT IoT 3K"	"USB"	"usbhid-ups"
 
 "CABAC"	"ups"	"2"	"UPS-1700DV2"	"USB"	"blazer_usb"
 
