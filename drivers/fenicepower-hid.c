@@ -181,4 +181,5 @@ subdriver_t fenicepower_subdriver = {
 	fenicepower_format_mfr,
 	fenicepower_format_serial,
 	fix_report_desc,
+	NULL
 };
