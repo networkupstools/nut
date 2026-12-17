@@ -30,7 +30,7 @@
 #include "main.h"	/* for getval() */
 #include "usb-common.h"
 
-#define FENICEPOWER_HID_VERSION	"FenicePower HID 0.1"
+#define FENICEPOWER_HID_VERSION	"FenicePower HID 0.01"
 /* FIXME: experimental flag to be put in upsdrv_info */
 /* Fenice Power BK 1000: USB HID 3876:ffff */
 
