@@ -344,6 +344,7 @@ Dynamix
 Dynex
 EAGAIN
 EB
+EBK
 EE
 EEPROM
 EFI
@@ -353,6 +354,7 @@ EL
 ELCD
 ELCDSL
 ELCDSXL
+ELETTRONICA
 EMI
 EMP
 EMPDT
@@ -389,6 +391,7 @@ Egys
 Ekkehard
 Electrys
 Eletronicos
+Elettronica
 Elio
 Elizarov
 Eltek
@@ -800,6 +803,7 @@ Masterpower
 Matthijs
 MaxLinear
 McKinnon
+MegaUSB
 Megaline
 MemClientStub
 Metheringham
@@ -2217,6 +2221,7 @@ dynamatrixPipeline
 ePDU
 ePDUs
 eaton
+ebkpro
 ec
 eco
 ecoflow
@@ -2400,6 +2405,7 @@ gmtime
 gnuplot
 gnutar
 gnutls
+gobject
 goodspeed
 google
 goto
@@ -2659,6 +2665,7 @@ libfreeipmi
 libfuse
 libgd
 libgio
+libglade
 libglib
 libgpgme
 libgpiod
@@ -3230,6 +3237,7 @@ py
 pycparser
 pydoc
 pygments
+pygobject
 pygtk
 pynut
 pyqt
@@ -3491,6 +3499,7 @@ splitaddr
 splitauth
 splitname
 sprintf
+sqlite
 squasher
 sr
 src

@@ -73,6 +73,13 @@ Changes from 2.8.5 to 2.8.6
   where grouping was intended. The legacy `Set()` argument contract is
   unchanged. [PR #3634]
 
+- Consumers of `socomec_jbus` data can now see a stale-data error when
+  the UPS fails to return measurements or alarms, including a timeout on
+  the first alarm read. An illegal-address reply is tolerated until the
+  alarm block has been read successfully.
+  A failed clock read leaves `ups.date` and `ups.time` unavailable unless
+  the configuration supplies values for them. [PR #3937]
+
 - `nut-scanner` now prefers the `SONAME` of each dynamically loaded library
   (such as `libusb-1.0.so.0`) over the fully versioned file name it saw at
   build time (such as `libusb-1.0.so.0.6.0`). Packagers no longer need to
@@ -87,6 +94,10 @@ Changes from 2.8.5 to 2.8.6
   still needed when sharing configuration files with older NUT versions.
   Encoded protocol output continues to escape hashes for older peers;
   default `upsc` text output is unchanged. [issues #607, #1306, PR #3633]
+
+- If an earlier version of `nutconf` edited your listeners, compare
+  `DISABLE_WEAK_SSL` and `ALLOW_NOT_ALL_LISTENERS` in `upsd.conf` with
+  your intended settings. Restore any value lost or changed by that edit. [PR #3849]
 
 - Correct malformed numeric values in `upsd.conf` when upgrading: `MAXAGE`,
   `TRACKINGDELAY`, `MAXCONN` and numeric `CERTREQUEST` values are now checked
@@ -107,6 +118,21 @@ Changes from 2.8.5 to 2.8.6
   daemon, where available, and the `upsd` data server would refuse to start
   if the requested value is larger than what is allowed (minus some reserve
   for configuration files and other use-cases). [issue #3365]
+
+- If an earlier version of `nutconf` edited `upsmon.conf`, check each
+  `MONITOR` role against your intended configuration. An entry using
+  `master` or a mixed-case spelling of `primary` could have been saved
+  as `secondary`. Restore the primary role where needed. [PR #3851]
+
+- Upgrade `upsd` to let existing monitors see a server-requested forced
+  shutdown when the driver disconnects or its data goes stale.
+  While the flag is set, a successful `GET VAR <upsname> ups.status`
+  can return `FSD` alone. When processing that reply, `upsmon` may report
+  `COMMOK` or clear a previous driver status such as `BYPASS` while the
+  driver is still unavailable. Use `LIST VAR` to check whether fresh
+  driver data is available. The server also reports the current
+  login count through `GET NUMLOGINS` while the driver is unavailable.
+  [PR #3935]
 
 - Potentially a breaking change for existing deployments with `upsmon` and
   `upssched` integration: the `CMDSCRIPT` and `NOTIFYCMD` definitions were
@@ -158,6 +184,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   deployment defines an e.g. `/etc/nut/nutauth.conf` file which would be
   loaded automatically, but its contents conflict with what `upsmon` needs
   to know, please specify `AUTHCONF = none` in `upsmon.conf`. [issue #3439]
+
+- Scripts running `upslog -d <count>` in the foreground with a positive count
+  now receive a failure status if any sample write or flush reports an error,
+  even if later samples succeed. Check the diagnostic for the affected destination.
+  [PR #3853]
 
 - `nut-driver-enumerator` now preserves quotes and backslashes in normalized
   configuration output and decodes values once using NUT token syntax.
@@ -301,6 +332,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   any of the QT5/QT6 backends for essentially the same client script. Delivery
   of the two filenames for same contents (to pick the backend at run-time) may
   also be optimized with symbolic or hard links in packaging. [PR #3596]
+
+- If a saved NUT-Monitor favorite still fails to authenticate after upgrading,
+  re-enter the password and recreate the favorite. Earlier versions could
+  write a previously loaded password back to the favorites file as plain
+  text when another favorite was added or removed. [issue #3732, PR #3848]
 
 - Manual page name for `generic_gpio_libgpiod` driver was fixed to match its
   name (previously the document base file name could have been `generic_gpio`).

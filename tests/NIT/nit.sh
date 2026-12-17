@@ -3429,6 +3429,63 @@ testcase_upsd_allow_no_device() {
     return $res_testcase_upsd_allow_no_device
 }
 
+testcase_upsd_offline_fsd() {
+    if ! isTestablePython || [ -z "${PYTHON}" ] \
+    || ! $PYTHON -c 'from contextlib import closing; from socket import create_connection' >/dev/null 2>&1 ; then
+        case "${NIT_CASE}" in
+        testcase_upsd_offline_fsd)
+            log_error "[testcase_upsd_offline_fsd] Python with contextlib.closing and socket.create_connection is required"
+            FAILED="`expr $FAILED + 1`"
+            FAILED_FUNCS="$FAILED_FUNCS testcase_upsd_offline_fsd:missing-prerequisites"
+            ;;
+        *)
+            log_warn "[testcase_upsd_offline_fsd] SKIPPED: Python with contextlib.closing and socket.create_connection is unavailable"
+            SKIPPED="`expr $SKIPPED + 1`"
+            SKIPPED_FUNCS="$SKIPPED_FUNCS testcase_upsd_offline_fsd"
+            ;;
+        esac
+        return
+    fi
+
+    log_info "[testcase_upsd_offline_fsd] Check server-owned state with no driver"
+    if (
+        umask 077
+        NUT_CONFPATH="$(mktemp -d "${TESTDIR}/fsd.XXXXXX")" || exit 1
+        PID_UPSD=""
+        trap '
+            if [ -n "$PID_UPSD" ]; then
+                kill "$PID_UPSD" 2>/dev/null
+                wait "$PID_UPSD"
+            fi
+            rm -rf "$NUT_CONFPATH"
+        ' 0
+        trap 'exit 1' 1 2 3 15
+        NUT_STATEPATH="$NUT_CONFPATH"
+        NUT_PIDPATH="$NUT_CONFPATH"
+        NUT_ALTPIDPATH="$NUT_CONFPATH"
+        if $I_AM_ROOT ; then chmod 755 "$NUT_CONFPATH" || exit 1 ; fi
+        FSD_UPS="${NUT_CONFPATH##*/}"
+        generatecfg_upsd_trivial
+        generatecfg_ups_trivial
+        printf '[%s]\ndriver = dummy-ups\nport = unused\n' "$FSD_UPS" >> "$NUT_CONFPATH/ups.conf" || exit 1
+        printf '[%s]\npassword = %s\nupsmon primary\n' "$FSD_UPS" "$TESTPASS_UPSMON_PRIMARY" > "$NUT_CONFPATH/upsd.users" || exit 1
+        if $I_AM_ROOT ; then chmod 644 "$NUT_CONFPATH/upsd.users" || exit 1 ; fi
+
+        # The trap owns the foreground child PID. After dropping privileges
+        # upsd cannot create a PID file in this private configuration directory.
+        ARG_FG="-F"
+        upsd_start_loop testcase_upsd_offline_fsd || exit 1
+        export TESTPASS_UPSMON_PRIMARY
+        $PYTHON "${TOP_SRCDIR}/tests/NIT/upsd-offline-fsd.py" "$NUT_PORT" "$FSD_UPS"
+    ); then
+        PASSED="`expr $PASSED + 1`"
+    else
+        log_error "[testcase_upsd_offline_fsd] Offline login count or FSD check failed"
+        FAILED="`expr $FAILED + 1`"
+        FAILED_FUNCS="$FAILED_FUNCS testcase_upsd_offline_fsd"
+    fi
+}
+
 testgroup_upsd_invalid_configs() {
     testcase_upsd_no_configs_at_all
     testcase_upsd_no_configs_driver_file
@@ -5211,6 +5268,31 @@ testgroup_sandbox_certificate_validity() {
         fi
     done
 
+    # Normally (e.g. in CI or packaging runs) we do not need to see
+    # the NUT debug logs here (they can even confuse some CI parsers).
+    # We however do not want to hide them either when a developer asks.
+    SHOW_UPSC_LOG=false
+    if [ -n "${NUT_DEBUG_LEVEL_UPSC-}" ] && [ 0 -lt "${NUT_DEBUG_LEVEL_UPSC-}" ] ; then
+        SHOW_UPSC_LOG=true
+    else
+        if [ -n "${NUT_DEBUG_LEVEL_ORIG-}" ] && [ 0 -lt "${NUT_DEBUG_LEVEL_ORIG-}" ] ; then
+            SHOW_UPSC_LOG=true
+        fi
+    fi
+    if [ -n "${NUT_DEBUG_LEVEL_UPSC-}" ] && [ 5 -lt "${NUT_DEBUG_LEVEL_UPSC-}" ] ; then
+        NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES="${NUT_DEBUG_LEVEL_UPSC}"
+    else
+        if [ -n "${NUT_DEBUG_LEVEL_ORIG-}" ] && [ 5 -lt "${NUT_DEBUG_LEVEL_ORIG-}" ] ; then
+            NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES="${NUT_DEBUG_LEVEL_ORIG}"
+        else
+            # Needed to grep the strings we want from CMDERR
+            NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES=5
+        fi
+    fi
+
+    # Needed to grep the strings we want from validity-server.log
+    NUT_DEBUG_LEVEL_UPSD_VALIDITY_MESSAGES=5
+
     # No driver is needed to list the configured UPSes.
     # Each invocation is a new process and cannot reuse a TLS session.
     generatecfg_upsd_nodev
@@ -5218,10 +5300,20 @@ testgroup_sandbox_certificate_validity() {
     TESTCERT_PATH_CLIENT="$VALIDITY_CLIENT"
     generatecfg_upsd_add_SSL
     generatecfg_nutauth
-    NUT_DEBUG_LEVEL_UPSD=5 upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
+
+    NUT_DEBUG_LEVEL_UPSD="${NUT_DEBUG_LEVEL_UPSD_VALIDITY_MESSAGES}" \
+    upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
         || die "Could not start validity test server"
-    runcmd upsc -DDDDD -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" \
-        || die "Valid certificate control failed"
+
+    NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES}"
+    export NUT_DEBUG_LEVEL
+    if $SHOW_UPSC_LOG ; then
+        runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+    else
+        runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" >/dev/null 2>/dev/null
+    fi || die "Valid certificate control failed"
+    NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
+
     [ -z "$CMDOUT" ] && echo "$CMDERR" | ${GREP} \
         "Certificate verification (by client) is enabled, and apparently succeeded" >/dev/null \
         || die "Valid certificate control did not verify the server"
@@ -5251,15 +5343,23 @@ testgroup_sandbox_certificate_validity() {
                 || die "Could not set missing-client-certificate trust path"
         fi
 
-        runcmd upsc -DDDDD -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT"
+        NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES}"
+        export NUT_DEBUG_LEVEL
+        if $SHOW_UPSC_LOG ; then
+            runcmd upsc -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT"
+        else
+            runcmd upsc -A "$NUT_CONFPATH/no-client-cert.conf" -l "localhost:$NUT_PORT" >/dev/null 2>/dev/null
+        fi
+        NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
+
         if [ "$CMDRES" != 0 ] && ${EGREP} \
             "(peer did not return a certificate|SSL_ERROR_NO_CERTIFICATE)" \
             "$NUT_STATEPATH/validity-server.log" >/dev/null \
         ; then
-            log_info "PASSED certificate-validity missing-client-certificate"
+            log_info "PASSED certificate-validity-missing-client-certificate"
             PASSED="`expr $PASSED + 1`"
         else
-            log_error "FAILED certificate-validity missing-client-certificate"
+            log_error "FAILED certificate-validity-missing-client-certificate"
             FAILED="`expr $FAILED + 1`"
             FAILED_FUNCS="$FAILED_FUNCS certificate-validity-missing-client-certificate"
         fi
@@ -5286,9 +5386,20 @@ testgroup_sandbox_certificate_validity() {
             generatecfg_upsd_nodev
             generatecfg_upsd_add_SSL
             generatecfg_nutauth
-            NUT_DEBUG_LEVEL_UPSD=5 upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
+
+            NUT_DEBUG_LEVEL_UPSD="${NUT_DEBUG_LEVEL_UPSD_VALIDITY_MESSAGES}" \
+            upsd_start_loop certificate-validity > "$NUT_STATEPATH/validity-server.log" 2>&1 \
                 || die "Could not start validity test server"
-            runcmd upsc -DDDDD -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+
+            NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSC_VALIDITY_MESSAGES}"
+            export NUT_DEBUG_LEVEL
+            if $SHOW_UPSC_LOG ; then
+                runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT"
+            else
+                runcmd upsc -A "$NUT_AUTHCONF_FILE" -l "localhost:$NUT_PORT" >/dev/null 2>/dev/null
+            fi
+            NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
+
             VALIDITY_RESULT="$CMDRES"
             cat "$NUT_STATEPATH/validity-server.log"
             case "$VALIDITY_ROLE" in
@@ -5313,10 +5424,10 @@ testgroup_sandbox_certificate_validity() {
                     && VALIDITY_OK=true ;;
             esac
             if "$VALIDITY_OK" ; then
-                log_info "PASSED certificate-validity $VALIDITY_ROLE $VALIDITY_VARIANT"
+                log_info "PASSED certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
                 PASSED="`expr $PASSED + 1`"
             else
-                log_error "FAILED certificate-validity $VALIDITY_ROLE $VALIDITY_VARIANT"
+                log_error "FAILED certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
                 FAILED="`expr $FAILED + 1`"
                 FAILED_FUNCS="$FAILED_FUNCS certificate-validity-$VALIDITY_ROLE-$VALIDITY_VARIANT"
             fi
@@ -5633,6 +5744,7 @@ case "${NIT_CASE}" in
     "") # Default test groups:
         testgroup_upsd_invalid_configs
         testgroup_upsd_questionable_configs
+        testcase_upsd_offline_fsd
         testgroup_sandbox
         testgroup_sandbox_certificate_validity
         testgroup_sandbox_parseconf
