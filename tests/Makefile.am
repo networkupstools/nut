@@ -638,8 +638,18 @@ CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-
 CHECK_LOCAL_TARGETS_PYNUT =
 
 if HAVE_PYTHON3
+# Parentheses in (cd ... make) are due to irregular hiccups with
+# FreeBSD 15 parallel make in a tmpfs (whatever clues seem common)
+# ending up in odd errors like:
+#   /usr/local/bin/python3.12: can't open file '/var/shm/jenkins-nutci-freebsd-15-amd64/nut_nut_master/nut-2.8.5.2153/_build/sub/scripts/upsdrvsvcctl/../../../tests/upsdrvsvcctl-shutdown-test.py': [Errno 2] No such file or directory
+#   --- upsdrvsvcctl-shutdown-test ---
+#   *** [upsdrvsvcctl-shutdown-test] Error code 2
+#   make[6]: stopped making "check-TESTS check-local" in /var/shm/jenkins-nutci-freebsd-15-amd64/nut_nut_master/nut-2.8.5.2153/_build/sub/tests
+# It should never have looked at a path relative to scripts/upsdrvsvcctl
+# in the first place, but apparently it did, often enough to be annoying.
+
 upsdrvsvcctl-shutdown-test:
-	+$(AM_V_at)cd $(top_builddir)/scripts/upsdrvsvcctl && $(MAKE) $(AM_MAKEFLAGS) upsdrvsvcctl
+	+$(AM_V_at)( cd $(top_builddir)/scripts/upsdrvsvcctl && $(MAKE) $(AM_MAKEFLAGS) upsdrvsvcctl )
 	$(AM_V_at)@PYTHON3@ $(srcdir)/upsdrvsvcctl-shutdown-test.py '$(abs_top_builddir)/scripts/upsdrvsvcctl/upsdrvsvcctl'
 else !HAVE_PYTHON3
 upsdrvsvcctl-shutdown-test:
