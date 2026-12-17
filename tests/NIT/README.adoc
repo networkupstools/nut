@@ -40,6 +40,16 @@ but also many more. See its sources, as well as the top-level `Makefile.am`
 recipe and the `./tests/NIT/tmp/etc/NIT.env` file generated during a test run,
 for more details and examples about the currently supported tunables.
 
+Forced shutdown with a disconnected driver
+------------------------------------------
+
+The test starts a private `upsd` without a driver or monitor and checks that
+the server still reports its forced shutdown flag and login count.
+The `upsd-offline-fsd.py` client uses only the Python 2.6+ or Python 3
+standard library. If the interpreter or the required socket and context
+manager helpers are unavailable, the default suite skips this case.
+Requesting it explicitly with `NIT_CASE` reports a failure in that situation.
+
 Repeater freshness
 ------------------
 
