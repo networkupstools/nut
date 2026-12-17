@@ -89,6 +89,17 @@ static int	sim_zero_length_reports;
 static char	sim_cmd[SIM_REPORT_SIZE * 8];
 static size_t	sim_cmd_len;
 
+/* Commands received, each followed by a space */
+static char	sim_sent[LARGEBUF];
+
+/* The UPS never answers this command */
+static const char	*sim_silent_cmd;
+
+/* Commands, each followed by a space, whose next reply loses the CR which
+ * ends it (as was seen on a UPS where the last report of a reply, holding
+ * only the CR, sometimes never arrived) */
+static char	sim_lose_reply_end[SMALLBUF];
+
 static int	sim_resets, sim_opens, sim_closes;
 
 /* USB ID the simulated device reports when opened */
@@ -114,6 +125,17 @@ static const struct {
 	{ NULL,	NULL }
 };
 
+/* Further replies, of the Voltronic-QS protocol, which the data walk cases
+ * use (not part of the command sequence of expect_walk()) */
+static const struct {
+	const char	*cmd;
+	const char	*reply;
+} sim_walk_replies[] = {
+	{ "F",	"#220.0 003 12.00 50.0\r" },
+	{ "QI",	"(100 00979 50.0 000.3 177 290 0 0000010000112000\r" },
+	{ NULL,	NULL }
+};
+
 static const char	*sim_reply_for(const char *cmd)
 {
 	size_t	i;
@@ -122,7 +144,37 @@ static const char	*sim_reply_for(const char *cmd)
 		if (!strcmp(sim_replies[i].cmd, cmd))
 			return sim_replies[i].reply;
 	}
+	for (i = 0; sim_walk_replies[i].cmd; i++) {
+		if (!strcmp(sim_walk_replies[i].cmd, cmd))
+			return sim_walk_replies[i].reply;
+	}
 	return "(NAK\r";
+}
+
+/* The first of the space-terminated words in list which is cmd, or NULL */
+static char	*sim_find_cmd(char *list, const char *cmd)
+{
+	size_t	len = strlen(cmd);
+	char	*p;
+
+	for (p = list; *p; p += strcspn(p, " ") + 1) {
+		if (!strncmp(p, cmd, len) && p[len] == ' ')
+			return p;
+	}
+	return NULL;
+}
+
+/* How many times the UPS received cmd */
+static int	sim_count_sent(const char *cmd)
+{
+	char	*p = sim_sent;
+	int	count = 0;
+
+	while ((p = sim_find_cmd(p, cmd)) != NULL) {
+		count++;
+		p += strlen(cmd) + 1;
+	}
+	return count;
 }
 
 static void	sim_bridge_receive(const sim_report_t *r)
@@ -244,6 +296,7 @@ int	LIBUSB_CALL sim_libusb_control_transfer(libusb_device_handle *dev_handle,
 	unsigned char *data, uint16_t wLength, unsigned int timeout)
 {
 	size_t	i;
+	char	*lost;
 
 	NUT_UNUSED_VARIABLE(dev_handle);
 	NUT_UNUSED_VARIABLE(request_type);
@@ -262,7 +315,20 @@ int	LIBUSB_CALL sim_libusb_control_transfer(libusb_device_handle *dev_handle,
 			continue;
 		}
 		sim_cmd[sim_cmd_len] = '\0';
-		sim_emit(sim_reply_for(sim_cmd), sim_now + sim_latency);
+		snprintfcat(sim_sent, sizeof(sim_sent), "%s ", sim_cmd);
+		if (sim_silent_cmd && !strcmp(sim_cmd, sim_silent_cmd)) {
+			/* No reply at all */
+		} else if ((lost = sim_find_cmd(sim_lose_reply_end, sim_cmd)) != NULL) {
+			char	reply[SIM_REPORT_SIZE * 8];
+			char	*next = lost + strlen(sim_cmd) + 1;
+
+			memmove(lost, next, strlen(next) + 1);
+			snprintf(reply, sizeof(reply), "%s", sim_reply_for(sim_cmd));
+			reply[strcspn(reply, "\r")] = '\0';
+			sim_emit(reply, sim_now + sim_latency);
+		} else {
+			sim_emit(sim_reply_for(sim_cmd), sim_now + sim_latency);
+		}
 		sim_cmd_len = 0;
 	}
 	return wLength;
@@ -327,6 +393,9 @@ static void	sim_setup(void)
 	sim_flooding = 0;
 	sim_zero_length_reports = 0;
 	sim_cmd_len = 0;
+	sim_sent[0] = '\0';
+	sim_silent_cmd = NULL;
+	sim_lose_reply_end[0] = '\0';
 	sim_resets = sim_opens = sim_closes = 0;
 	sim_vendorid = 0x0665;
 	sim_productid = 0x5161;
@@ -715,6 +784,93 @@ static void	test_detected_subdriver_other_device(void)
 	expect(!cypress_0665_5161_quirk, "the quirk is not enabled by default for other USB IDs");
 }
 
+/* == Data walk == */
+
+/* Voltronic-QS items: two queries whose replies several items share, and
+ * two queries which the UPS does not support (never answered, rejected) */
+static item_t	walk_qx2nut[] = {
+	{ "input.voltage.nominal",	0,	NULL,	"F\r",	"",	22,	'#',	"",	1,	5,	"%.0f",	QX_FLAG_STATIC,	NULL,	NULL,	NULL },
+	{ "output.frequency.nominal",	0,	NULL,	"F\r",	"",	22,	'#',	"",	17,	20,	"%.0f",	QX_FLAG_STATIC,	NULL,	NULL,	NULL },
+	{ "battery.charge",	0,	NULL,	"QI\r",	"",	49,	'(',	"",	1,	3,	"%.0f",	0,	NULL,	NULL,	NULL },
+	{ "battery.runtime",	0,	NULL,	"QI\r",	"",	49,	'(',	"",	5,	9,	"%.0f",	0,	NULL,	NULL,	NULL },
+	{ "input.frequency",	0,	NULL,	"QI\r",	"",	49,	'(',	"",	11,	14,	"%.1f",	0,	NULL,	NULL,	NULL },
+	{ "ups.firmware",	0,	NULL,	"QVFW\r",	"",	0,	'(',	"",	1,	0,	"%s",	QX_FLAG_STATIC,	NULL,	NULL,	NULL },
+	{ "ups.serial",	0,	NULL,	"QID\r",	"",	0,	'(',	"",	1,	0,	"%s",	QX_FLAG_STATIC,	NULL,	NULL,	NULL },
+	{ NULL,	0,	NULL,	NULL,	"",	0,	0,	"",	0,	0,	NULL,	0,	NULL,	NULL,	NULL }
+};
+
+static subdriver_t	walk_subdriver = {
+	"simulated walk",
+	NULL,
+	walk_qx2nut,
+	NULL,
+	NULL,
+	NULL,
+	NULL,
+	"(NAK\r",
+#ifdef TESTING
+	NULL,
+#endif	/* TESTING */
+};
+
+static void	expect_info(const char *var, const char *expected)
+{
+	const char	*val = dstate_getinfo(var);
+	char	what[SMALLBUF];
+
+	if (expected == NULL) {
+		snprintf(what, sizeof(what), "%s: expected no value, got '%s'",
+			var, val ? val : "");
+		expect(val == NULL, what);
+		return;
+	}
+
+	snprintf(what, sizeof(what), "%s: expected '%s', got %s%s%s",
+		var, expected, val ? "'" : "", val ? val : "no value", val ? "'" : "");
+	expect(val != NULL && !strcmp(val, expected), what);
+}
+
+/* A query which gets no answer at startup, while the UPS answers the same
+ * command for other items, is polled again later: such a failure (here the
+ * lost end of a reply) is transient. A query which is never answered, or
+ * which the UPS rejects, is still not sent again. */
+static void	test_walk_unanswered_at_startup(void)
+{
+	subdriver = &walk_subdriver;
+
+	/* The first replies to F and QI lose their end */
+	snprintf(sim_lose_reply_end, sizeof(sim_lose_reply_end), "F QI ");
+	sim_silent_cmd = "QVFW";
+	expect(qx_ups_walk(QX_WALKMODE_INIT) == TRUE, "startup walk succeeds");
+	expect(sim_count_sent("F") == 2 && sim_count_sent("QI") == 2,
+		"setup: F and QI were sent again after the replies were lost");
+
+	expect_info("input.voltage.nominal", NULL);
+	expect_info("output.frequency.nominal", "50");
+	expect_info("battery.charge", NULL);
+	expect_info("battery.runtime", "979");
+	expect_info("input.frequency", "50.0");
+	expect_info("ups.firmware", NULL);
+	expect_info("ups.serial", NULL);
+
+	sim_now += 2000;
+	sim_sent[0] = '\0';
+	expect(qx_ups_walk(QX_WALKMODE_FULL_UPDATE) == TRUE, "first update succeeds");
+	expect_info("input.voltage.nominal", "220");
+	expect_info("battery.charge", "100");
+	expect(sim_count_sent("F") == 1, "first update: F sent once, for the static item which got no answer yet");
+	expect(sim_count_sent("QVFW") == 0, "first update: a query never answered is not sent again");
+	expect(sim_count_sent("QID") == 0, "first update: a rejected query is not sent again");
+
+	sim_now += 2000;
+	sim_sent[0] = '\0';
+	expect(qx_ups_walk(QX_WALKMODE_FULL_UPDATE) == TRUE, "second update succeeds");
+	expect(sim_count_sent("F") == 0, "second update: static items are not polled once answered");
+	expect(sim_count_sent("QI") == 1, "second update: QI sent once");
+	expect(sim_count_sent("QVFW") == 0 && sim_count_sent("QID") == 0,
+		"second update: unsupported queries are not sent");
+}
+
 typedef struct {
 	const char	*name;
 	void	(*run)(void);
@@ -742,6 +898,7 @@ static const test_case_t	test_cases[] = {
 	{ "detected subdriver: quirk by USB ID",	test_detected_subdriver_default_quirk,	0,	1 },
 	{ "detected subdriver: quirk turned off",	test_detected_subdriver_quirk_off,	0,	1 },
 	{ "detected subdriver: other USB ID",	test_detected_subdriver_other_device,	0,	1 },
+	{ "data walk: query unanswered at startup",	test_walk_unanswered_at_startup,	0,	1 },
 	{ NULL,	NULL,	0,	0 }
 };
 
