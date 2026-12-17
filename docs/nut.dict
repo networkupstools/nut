@@ -345,6 +345,7 @@ Dynamix
 Dynex
 EAGAIN
 EB
+EBK
 EE
 EEPROM
 EFI
@@ -354,6 +355,7 @@ EL
 ELCD
 ELCDSL
 ELCDSXL
+ELETTRONICA
 EMI
 EMP
 EMPDT
@@ -390,6 +392,7 @@ Egys
 Ekkehard
 Electrys
 Eletronicos
+Elettronica
 Elio
 Elizarov
 Eltek
@@ -801,6 +804,7 @@ Masterpower
 Matthijs
 MaxLinear
 McKinnon
+MegaUSB
 Megaline
 MemClientStub
 Metheringham
@@ -2218,6 +2222,7 @@ dynamatrixPipeline
 ePDU
 ePDUs
 eaton
+ebkpro
 ec
 eco
 ecoflow

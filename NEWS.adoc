@@ -52,6 +52,13 @@ https://github.com/networkupstools/nut/milestone/13
       because the report descriptor declared a narrower Logical Maximum than
       the 16-bit item. Such items are now widened to their full range.
       [issue #3789]
+    * `socomec_jbus` now marks data stale on measurement or alarm read
+      failures, except for an illegal-address reply from an alarm block
+      that has never been readable. Previously, a failed read could report
+      zero charge and low battery or clear an active alarm. If the clock
+      read fails, the driver restores configured defaults or omits the
+      time and date.
+      [PR #3937]
     * `upsdrvctl shutdown` without a device name now also shuts down devices
       with `sdorder` above 0. The list was walked once for the first order
       only, so later orders were skipped. [issue #3793]
@@ -138,6 +145,15 @@ https://github.com/networkupstools/nut/milestone/13
    soon and then stop answering until a USB reset. `usbhid-ups` subdrivers
    can provide a default; the CyberPower one uses `100` for `0764:0501`.
    [issue #3808, PR #3814]
+
+ - USB drivers have a new `usb_interrupt_min_gap_us` option, a minimum time
+   from an interrupt transfer which delivered data to the next USB control
+   request, for devices that do not answer a request sent right after one.
+   `usbhid-ups` subdrivers can provide a default; the APC one uses `1000`
+   for Back-UPS BXnnnnMI models (e.g. BX750MI or BX2200MI), where such
+   requests timed out after 5 seconds (and led to reconnects with older
+   releases).
+   [issue #3926, PR #3941]
 
  - USB drivers now prefer the longer of conflicting HID report descriptor
    lengths for EcoFlow devices using USB ID `3746:ffff`. This makes the
@@ -725,6 +741,9 @@ https://github.com/networkupstools/nut/milestone/13
       making unknown-code handling explicit. [PR #3597]
 
  - `nutdrv_qx` driver updates:
+    * Added EB Elettronica EBK PRO 1-3K support via RS232 and MEC0003
+      MegaUSB, requiring explicit USB protocol and subdriver selection.
+      [PR #3911]
     * Added the `richcomm-svc` USB communication subdriver for older
       session-initialized Richcomm bridges. It configures the bridge before
       reusing the existing Armac command framing and Megatec protocol. Polling
@@ -820,6 +839,10 @@ https://github.com/networkupstools/nut/milestone/13
     * `nutdrv_qx`: failed SANTAK, INNOVART31 and INNOVART33 claims no longer
       leave their probed measurements in the selected subdriver's state.
       Configured defaults and overrides are preserved. [issue #3659, PR #3766]
+
+ - `powerman-pdu` now retries a failed runtime connection to PowerMan
+   before polling again. Previously the driver could reuse a disconnected
+   handle if PowerMan was unavailable during reconnection. [PR #3939]
 
  - Introduced a new NUT driver named `ragtech` which provides support for the
    Ragtech "Easy Pro" family of line-interactive UPS units (also sold under
@@ -963,6 +986,7 @@ https://github.com/networkupstools/nut/milestone/13
       adaptation to actual string values reported by devices via USB are
       welcome), so these devices would now report `battery.voltage` and
       `battery.voltage.nominal`. [issue #2380, PR #3617]
+    * `cps-hid` subdriver: fixed the ability to set `input.sensitivity`. [PR #3949]
     * `cps-hid` subdriver: widened under-declared Logical Maximums for
       `UPS.Input.Voltage`, `UPS.Input.ConfigVoltage`, `UPS.PowerSummary.Voltage`
       and `UPS.PowerSummary.ConfigVoltage` on CyberPower HID devices (e.g.
@@ -1068,6 +1092,11 @@ https://github.com/networkupstools/nut/milestone/13
       The frame is decoded only for the product strings the subdriver lists;
       sibling models on the same USB ID still claim the subdriver to get the
       standard mappings, but publish no vendor values. [issue #3779]
+    * `ugreen-hid` subdriver no longer publishes `battery.runtime: 65535`
+      (the firmware's fixed "unknown" value on mains power), and no longer
+      reports `OL DISCHRG` for the Ugreen US3000, whose firmware raises the
+      `Discharging` status bit together with `ACPresent` while on mains;
+      `Discharging` is now only trusted when AC is not present. [issue #2987]
 
  - `snmp-ups` driver updates:
     * The `vertiv`, `mge` and `cpqpower` mappings no longer write to UPS
@@ -1165,6 +1194,10 @@ https://github.com/networkupstools/nut/milestone/13
       called to start multiple (all) drivers at once. There is no reason to
       not do so for single-driver runs -- addressed with this release.
       [issue #3302, PR #3537]
+    * The `upsdrvsvcctl` service wrapper now honors testing mode during
+      shutdown. Previously, `upsdrvsvcctl -t shutdown` issued the service
+      stop, driver shutdown and service start commands for the selected
+      drivers. [PR #3850]
 
  - common code:
     * Driver polling now measures intervals with a monotonic clock when
@@ -1261,6 +1294,12 @@ https://github.com/networkupstools/nut/milestone/13
         IDs of driver socket queries: they came from a `rand()` that was
         never seeded, so on most systems every start of `upsd` handed out
         the same sequence of IDs.
+    * Drivers now exit with a failure status when `ups.conf` or `-x` sets
+      a variable or flag the driver does not know (e.g. a typo). They
+      printed a "Fatal error" but exited with status 0, so
+      `upsdrvctl shutdown` reported success without sending a shutdown
+      command, `-c reload-or-error` reported success, and a failed
+      start-up did not show as a failure. [issue #3940]
 
  - NUT client libraries:
     * `PyNUTClient`: fixed parsing of escaped descriptions and values in
@@ -1281,6 +1320,13 @@ https://github.com/networkupstools/nut/milestone/13
       codebase layout in the library, and this in turn caused some fallout.
       Fixed `libupsclient` builds with OpenSSL or NSS when Clang treats
       declarations after executable statements as errors. [issue #3761, PR #3762]
+    * Fixed `upsmon` losing the global `CERTPATH`, `CERTFILE`, `CERTIDENT`,
+      `CERTVERIFY` and `FORCESSL` settings from `upsmon.conf` when no
+      `nutauth.conf` file was found, and OpenSSL builds of `libupsclient`
+      never loading a `CERTPATH` which names a PEM file with CA certificates
+      (only a directory worked). Also fixed `upsmon` writing into freed
+      memory when it reloaded `upsmon.conf` with such settings after a
+      `nutauth.conf` file was read. [PR #3797]
     * The Perl `UPS::Nut` module now decodes quoted values and backslash
       escapes in query/list replies and `nutauth.conf` entries, and quotes
       authentication arguments. Single quotes in configuration are literal.
@@ -1383,6 +1429,9 @@ https://github.com/networkupstools/nut/milestone/13
       can only identify itself with some one (first seen) client certificate,
       if `CERTIDENT` settings are used. Multiple `CERTHOST` directives for
       specially trusted servers can be used. [#3329]
+    * Report sample write and flush errors per destination. A foreground run
+      with a positive `-d` count returns failure if any sample write or flush
+      reported an error. [PR #3853]
 
  - `upsstats`, `upsset`, `upsimage` CGI client updates:
     * Added support for best-effort use of `nutauth.conf` files from default
@@ -1456,6 +1505,8 @@ https://github.com/networkupstools/nut/milestone/13
     * Added a `clean_exit()` handler similar to that in `upsmon`. [PR #3499]
 
  - `upsd` data server updates:
+    * Keep the forced shutdown flag and login count available to monitors
+      when a UPS driver disconnects or its data goes stale. [PR #3935]
     * Escape variable and command descriptions from `cmdvartab` when sending
       `DESC` and `CMDDESC` responses, so embedded quotes, backslashes and
       hashes are decoded correctly by clients. [PR #3629]
