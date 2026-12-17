@@ -136,7 +136,7 @@ static hid_info_t fenicepower_hid2nut[] = {
 };
 
 static const char *fenicepower_format_model(HIDDevice_t *hd) {
-	return "BK 1000";
+	return hd->Product;
 }
 
 static const char *fenicepower_format_mfr(HIDDevice_t *hd) {
