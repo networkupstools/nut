@@ -511,10 +511,22 @@ Which request is sent is the one chosen by *init_packet*, exactly as when
 the driver has no hardware packet. With *init_packet* = 0 that is the long
 request for the first *init_long_tries* times and then one of the three at
 random, and the answer to the compatibility and to the short request has no
-serial number: with *requesthwpkt* = 2 prefer *init_packet* = 3. These
+serial number: with *requesthwpkt* = 2 prefer *init_packet* = 3. With
+*requesthwpkt* = 1 the count of long requests starts again at every return
+of mains. These
 requests are sent while the UPS is transmitting, with no stop requests
 before them and without the wait of *init_retry_delay*; the answer is taken
 in by the next reading.
+
+*lb_on_mains*='0|1'::
+What the low battery flag of the UPS does while mains is present. With 0,
+the default, it only raises the alarm `LOW BATTERY` and `ups.status` stays
+`OL` or `OL CHRG`, as in earlier versions. With 1 the driver also adds `LB`
+to the status (`OL LB`, `OL CHRG LB`), so that a unit recharging empty
+batteries right after mains returned can be told from one with full
+batteries. linkman:upsmon[8] starts a shutdown on `OB` together with `LB`,
+so `LB` beside `OL` starts nothing by itself. Without mains this setting
+changes nothing: `LB` is reported with `OB`.
 
 *stop_packet*='0|1'::
 Whether the driver sends the stop requests described under *init_packet*.
