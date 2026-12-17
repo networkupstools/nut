@@ -963,6 +963,7 @@ https://github.com/networkupstools/nut/milestone/13
       adaptation to actual string values reported by devices via USB are
       welcome), so these devices would now report `battery.voltage` and
       `battery.voltage.nominal`. [issue #2380, PR #3617]
+    * `cps-hid` subdriver: fixed the ability to set `input.sensitivity`. [PR #3949]
     * `cps-hid` subdriver: widened under-declared Logical Maximums for
       `UPS.Input.Voltage`, `UPS.Input.ConfigVoltage`, `UPS.PowerSummary.Voltage`
       and `UPS.PowerSummary.ConfigVoltage` on CyberPower HID devices (e.g.
