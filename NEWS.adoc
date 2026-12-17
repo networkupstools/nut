@@ -1114,6 +1114,10 @@ https://github.com/networkupstools/nut/milestone/13
       without a corresponding numbered outlet template, and restored handling
       of exact server-side outlet variables and commands. [issue #3360,
       PR #3610]
+    * On Pulizzi switched ePDUs, numbered outlet commands now address
+      the requested outlet. Commands for outlet 1 previously targeted
+      the whole unit, and commands for subsequent outlets targeted the
+      preceding outlet. [PR #3944]
     * The `apcc` subdriver now reads and sets `ups.delay.start` and
       `ups.delay.shutdown` in seconds. A 60-second delay was previously
       reported as 180 seconds, and setting 60 seconds requested only

@@ -22,6 +22,7 @@
 #include "dstate.h"
 #include "snmp-ups.h"
 #include "apc-mib.h"
+#include "eaton-pdu-pulizzi-mib.h"
 
 static const char *expected_set_oid;
 static const char *expected_set_value;
@@ -82,6 +83,47 @@ static int expect_result(const char *name, int actual, int expected)
 	return 1;
 }
 
+static int check_pulizzi(mib2nut_info_t *profile)
+{
+	snmp_info_t	*entry;
+	int	failed = 0;
+
+	snmp_info = profile->snmp_info;
+	/* As in upsdrv_initinfo(), before the initial walk. */
+	for (entry = snmp_info; entry->info_type; entry++) {
+		entry->flags |= SU_FLAG_OK;
+	}
+	dstate_setinfo("outlet.count", "%d", 36);
+
+	/* EATON-EPDU-PU-SW-MIB reserves outletControl.1 for globalCommand.
+	 * Only the numbered commands use an offset, not labels or status. */
+	expect_set(".1.3.6.1.4.1.20677.2.6.2.1.0", 'i', "2", TRUE);
+	failed += expect_result("global off", su_instcmd("load.off", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("global off", 1);
+
+	expect_set(".1.3.6.1.4.1.20677.2.6.1.1.1.0", 's', "First", TRUE);
+	failed += expect_result("outlet 1 label", su_setvar("outlet.1.desc", "First"), STAT_SET_HANDLED);
+	failed += check_set_calls("outlet 1 label", 1);
+
+	expect_set(".1.3.6.1.4.1.20677.2.6.2.2.0", 'i', "2", TRUE);
+	failed += expect_result("outlet 1 off", su_instcmd("outlet.1.load.off", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("outlet 1 off", 1);
+
+	expect_set(".1.3.6.1.4.1.20677.2.6.2.19.0", 'i', "1", TRUE);
+	failed += expect_result("outlet 18 on", su_instcmd("outlet.18.load.on", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("outlet 18 on", 1);
+
+	expect_set(".1.3.6.1.4.1.20677.2.6.2.37.0", 'i', "3", TRUE);
+	failed += expect_result("outlet 36 cycle", su_instcmd("outlet.36.load.cycle", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("outlet 36 cycle", 1);
+
+	expect_set("", 0, "", TRUE);
+	failed += expect_result("outlet zero", su_instcmd("outlet.0.load.off", NULL), STAT_INSTCMD_INVALID);
+	failed += check_set_calls("outlet zero", 0);
+
+	return failed;
+}
+
 int main(void)
 {
 	static snmp_info_t test_snmp_info[] = {
@@ -93,6 +135,8 @@ int main(void)
 			20, NULL, "Unavailable", SU_FLAG_ABSENT, NULL),
 		snmp_info_default("outlet.load.off", 0, 1,
 			".1.3.6.1.4.1.9999.2", "0", SU_TYPE_CMD | SU_FLAG_OK, NULL),
+		snmp_info_default("outlet.%i.load.off", 0, 1,
+			".1.3.6.1.4.1.9999.3.%i", "0", SU_TYPE_CMD | SU_OUTLET | SU_FLAG_OK, NULL),
 		snmp_info_sentinel
 	};
 	const char *value;
@@ -141,6 +185,14 @@ int main(void)
 	failed += expect_result("failed exact outlet command",
 		su_instcmd("outlet.load.off", NULL), STAT_INSTCMD_FAILED);
 	failed += check_set_calls("failed exact outlet command", 1);
+
+	expect_set(".1.3.6.1.4.1.9999.3.1", 'i', "0", TRUE);
+	failed += expect_result("unflagged outlet command",
+		su_instcmd("outlet.1.load.off", NULL), STAT_INSTCMD_HANDLED);
+	failed += check_set_calls("unflagged outlet command", 1);
+
+	failed += check_pulizzi(&pulizzi_switched1);
+	failed += check_pulizzi(&pulizzi_switched2);
 
 	snmp_info = apc.snmp_info;
 	expect_set(".1.3.6.1.4.1.318.1.1.1.5.2.9.0", 't', "6000", TRUE);
