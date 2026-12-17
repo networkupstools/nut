@@ -447,6 +447,49 @@ If you do the same without mains present, it should do the same, but in
 this case, the outputs shall remain off until mains power is applied
 again.
 
+UPS does not switch its output off, but can switch its outlets
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+On some devices the default shutdown, which writes the UPS-wide shutdown
+and startup delays (in `UPS.PowerSummary`), leaves the load powered. This
+was seen on a PowerWalker VFI 3000 RT LCD (Phoenixtec USB ID `06da:ffff`,
+`liebert-hid` subdriver), while its two load segments (labelled LS1 and LS2,
+here `outlet.1` and `outlet.2`) do switch off and on again after their own
+delays.
+
+When the driver finds such switchable outlets, it offers the
+`outlet.N.shutdown.return` commands and `shutdown.return.outlets`, which runs
+`shutdown.return` and then `outlet.N.shutdown.return` for every such outlet.
+To use it for the shutdown, set in linkman:ups.conf[5]:
+
+        sdcommands = shutdown.return.outlets
+
+The outlet delays come from `offdelay` and `ondelay`, unless set for one
+outlet with e.g. `default.outlet.2.delay.shutdown` and
+`default.outlet.2.delay.start`. Each delay counts from the moment it is
+written, so the start delay must be the longer one. The driver writes the
+shutdown delay of an outlet first, because that unit clears a pending start
+delay when a shutdown delay is written, waits about 1.5 seconds between
+writes, because it drops a write which arrives too soon after the previous
+one, and reads each delay back to write it again if it did not take.
+The `outlet.N.timer.shutdown` and `outlet.N.timer.start` values show the
+delays counting down, and `outlet.N.status` reports `pendingOff` or
+`pendingOn` while a shutdown or startup is pending.
+
+WARNING: Do not rely on cancelling a pending shutdown on such a device.
+The UPS-wide delays of that unit are not ignored after all: after a test of
+`shutdown.return.outlets`, cancelled with `-1` written to each outlet delay,
+`shutdown.stop` and `load.on.delay -1`, the UPS-wide shutdown delay counted
+down from about 4080 seconds. Later writes of `-1` to it (`shutdown.stop`)
+made it read back `-1`, but both outlets kept reporting `pendingOff`, and
+when the time ran out the UPS switched off its whole output, and on again
+about a minute later. A delay which reads back `-1` is no proof of a
+cancelled shutdown; `outlet.N.status` is a better sign.
+
+On that unit it was not tested whether an outlet waits for mains power to
+return before it switches on again; test it as described above before you
+rely on it.
+
 UPS cuts power too soon
 ~~~~~~~~~~~~~~~~~~~~~~~
 

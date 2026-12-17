@@ -1037,6 +1037,11 @@ Instant commands
                              common driver options.
 | shutdown.return          | Turn off the load possibly after a delay
                              and return when power is back
+| shutdown.return.outlets  | Run `shutdown.return` (where supported) and
+                             `outlet.n.shutdown.return` for every outlet
+                             which supports it, as one command (e.g. for
+                             `sdcommands`, with devices which switch their
+                             outlets but not the whole output)
 | shutdown.stayoff         | Turn off the load possibly after a delay
                              and remain off even if power returns
 | shutdown.stop            | Stop a shutdown in progress
@@ -1068,6 +1073,8 @@ Instant commands
 | outlet.n.load.off        | Turn off the outlet immediately
 | outlet.n.load.on         | Turn on the outlet immediately
 | outlet.n.load.cycle      | Power cycle the outlet immediately
+| outlet.n.load.off.delay  | Turn off the outlet possibly after a delay
+| outlet.n.load.on.delay   | Turn on the outlet possibly after a delay
 | outlet.n.shutdown.return | Turn off the outlet and return when power is back
 |========================================================================
 
