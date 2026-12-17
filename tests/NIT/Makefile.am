@@ -13,6 +13,7 @@ EXTRA_DIST = nit.sh README.adoc
 EXTRA_DIST += repeater.py
 EXTRA_DIST += parseconf-test.py
 EXTRA_DIST += starttls-boundary.py
+EXTRA_DIST += upsd-offline-fsd.py
 
 if WITH_CHECK_NIT
 check: check-NIT
