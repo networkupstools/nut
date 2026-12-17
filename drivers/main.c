@@ -533,7 +533,7 @@ void storeval(const char *var, char *val)
 		}
 	}
 
-	exit(EXIT_SUCCESS);
+	exit(EXIT_FAILURE);
 }
 
 /* retrieve the value of variable <var> if possible */

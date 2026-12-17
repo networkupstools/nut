@@ -27,6 +27,10 @@
 #include "attribute.h"
 #include "nut_stdint.h"
 
+#ifndef WIN32
+# include <sys/wait.h>
+#endif
+
 /* driver version */
 #define DRIVER_NAME	"Mock driver for unit tests"
 #define DRIVER_VERSION	"0.02"
@@ -72,6 +76,43 @@ static int report_0_means_pass(int i) {
 	}
 	return i;
 }
+
+#ifndef WIN32
+/* storeval() ends the process for a name the driver does not know,
+ * so call it in a child process. Optionally register the name first.
+ * Returns the exit code of the child, or -1 if it did not exit normally.
+ */
+static int storeval_exit_code(const char *var, char *val, int register_it) {
+	pid_t	pid;
+	int	status;
+
+	fflush(stdout);
+	fflush(stderr);
+	pid = fork();
+	if (pid < 0) {
+		perror("fork");
+		return -1;
+	}
+
+	if (pid == 0) {
+		/* storeval() explains the error at length; keep the test log short */
+		if (freopen("/dev/null", "w", stdout) == NULL)
+			perror("freopen");
+		if (register_it)
+			addvar(val ? VAR_VALUE : VAR_FLAG, var, "Test variable");
+		storeval(var, val);
+		_exit(0);
+	}
+
+	if (waitpid(pid, &status, 0) != pid) {
+		perror("waitpid");
+		return -1;
+	}
+	if (!WIFEXITED(status))
+		return -1;
+	return WEXITSTATUS(status);
+}
+#endif	/* !WIN32 */
 
 int main(int argc, char **argv) {
 	const char	*valueStr = NULL;
@@ -395,6 +436,40 @@ int main(int argc, char **argv) {
 	valueStr = dstate_getinfo("ups.status");
 	report_0_means_pass(strcmp(valueStr, "OB LB FSD"));
 	printf(" test for ups.status with FSD token set and now committed: '%s'; got OB LB FSD?\n", NUT_STRARG(valueStr));
+
+	/* Test cases #21-#24 (from scratch, each in its own process)
+	 * A variable or flag the driver does not know (e.g. a typo in
+	 * ups.conf) must end the driver with a failure exit code, so that
+	 * start-up, "upsdrvctl shutdown" and "-c reload-or-error" report
+	 * the problem (issue #3940). Known names must not end the process.
+	 */
+#ifndef WIN32
+	{
+		char	testval[] = "1";
+
+		/* #21 */
+		i = storeval_exit_code("nut_utest_unknown_variable", testval, 0);
+		report_0_means_pass(i != EXIT_FAILURE);
+		printf(" test for storeval() with an unknown variable: exit code %d; got EXIT_FAILURE?\n", i);
+
+		/* #22 */
+		i = storeval_exit_code("nut_utest_unknown_flag", NULL, 0);
+		report_0_means_pass(i != EXIT_FAILURE);
+		printf(" test for storeval() with an unknown flag: exit code %d; got EXIT_FAILURE?\n", i);
+
+		/* #23 */
+		i = storeval_exit_code("nut_utest_known_variable", testval, 1);
+		report_0_means_pass(i != 0);
+		printf(" test for storeval() with a known variable: exit code %d; got 0?\n", i);
+
+		/* #24 */
+		i = storeval_exit_code("nut_utest_known_flag", NULL, 1);
+		report_0_means_pass(i != 0);
+		printf(" test for storeval() with a known flag: exit code %d; got 0?\n", i);
+	}
+#else	/* WIN32 */
+	printf("SKIPPED: storeval() tests for unknown names need fork()\n");
+#endif	/* WIN32 */
 
 	/* Clear testing state before finishing. */
 	alarm_init();
