@@ -1239,7 +1239,9 @@ static void clear_alarm(void)
 #endif	/* WIN32 */
 }
 
-static int get_var(utype_t *ups, const char *var, char *buf, size_t bufsize)
+/* Callers which supply a reason report query errors themselves. */
+static int get_var_with_reason(utype_t *ups, const char *var, char *buf,
+	size_t bufsize, const char **reason)
 {
 	int	ret;
 	size_t	numq, numa;
@@ -1300,6 +1302,10 @@ static int get_var(utype_t *ups, const char *var, char *buf, size_t bufsize)
 	ret = upscli_get(&ups->conn, numq, query, &numa, &answer);
 
 	if (ret < 0) {
+		if (reason) {
+			*reason = upscli_strerror(&ups->conn);
+			return -1;
+		}
 
 		/* detect old upsd */
 		if (upscli_upserror(&ups->conn) == UPSCLI_ERR_UNKCOMMAND) {
@@ -1313,6 +1319,11 @@ static int get_var(utype_t *ups, const char *var, char *buf, size_t bufsize)
 		return -1;
 	}
 
+	/* Do not accept a missing, extra or truncated login count. */
+	if (!strcmp(var, "numlogins")
+	 && (numa != numq + 1 || strlen(answer[numq]) >= bufsize))
+		return -1;
+
 	if (numa < numq) {
 		upslogx(LOG_ERR, "%s: Error: insufficient data "
 			"(got %" PRIuSIZE " args, need at least %" PRIuSIZE ")",
@@ -1324,6 +1335,11 @@ static int get_var(utype_t *ups, const char *var, char *buf, size_t bufsize)
 	return 0;
 }
 
+static int get_var(utype_t *ups, const char *var, char *buf, size_t bufsize)
+{
+	return get_var_with_reason(ups, var, buf, bufsize, NULL);
+}
+
 /* Called by upsmon which is the primary on some UPS(es) to wait
  * until all secondaries log out from it on the shared upsd server
  * or the HOSTSYNC timeout expires
@@ -1331,18 +1347,23 @@ static int get_var(utype_t *ups, const char *var, char *buf, size_t bufsize)
 static void sync_secondaries(void)
 {
 	utype_t	*ups;
-	char	temp[SMALLBUF];
+	/* Reject overlong counts even if the network line was truncated.
+	 * One decimal digit per bit is ample for the server's int. */
+	char	temp[sizeof(int) * CHAR_BIT + 1];
 	time_t	start, now;
-	long	maxlogins, logins;
+	int	logins, waiting, reported = 0;
 	size_t	count = 0;
 
 	/* NOTE: This method typically runs in the unprivileged child
 	 * sub-process, unless we do not use_pipe and run as a monolith.
 	 */
+	if (hostsync <= 0)
+		return;
+
 	time(&start);
 
 	for (;;) {
-		maxlogins = 0;
+		waiting = 0;
 		count++;
 
 		upsnotify(NOTIFY_STATE_WATCHDOG, NULL);
@@ -1350,46 +1371,60 @@ static void sync_secondaries(void)
 		for (ups = firstups; ups != NULL; ups = (utype_t *)ups->next) {
 
 			/* only check login count on devices we are the primary for */
+			const char	*reason = "invalid NUMLOGINS response";
+
 			if (!flag_isset(ups->status, ST_PRIMARY))
 				continue;
 
+			/* Do not start another query once the wait has expired. */
+			time(&now);
+			if (difftime(now, start) > hostsync)
+				goto expired;
+
 			set_alarm();
-
-			if (get_var(ups, "numlogins", temp, sizeof(temp)) >= 0) {
-				logins = strtol(temp, (char **)NULL, 10);
-
-				if (logins > maxlogins)
-					maxlogins = logins;
+			if (get_var_with_reason(ups, "numlogins", temp, sizeof(temp), &reason) < 0
+			 || temp[0] < '0' || temp[0] > '9'
+			 || !str_to_int_strict(temp, &logins, 10)) {
+				/* An unavailable count does not confirm a logout. */
+				if (!reported) {
+					upslogx(LOG_WARNING, "Cannot determine login count for UPS [%s] (%s), waiting for secondaries",
+						ups->sys, reason);
+					reported = 1;
+				}
+				waiting = 1;
+			} else {
+				/* Only discount our own login if it succeeded. */
+				if (logins > flag_isset(ups->status, ST_LOGIN))
+					waiting = 1;
+				upsdebugx(3, "%s: UPS [%s] has %d logins", __func__, ups->sys, logins);
 			}
-
 			clear_alarm();
 		}
 
 		upsnotify(NOTIFY_STATE_WATCHDOG, NULL);
 
-		/* if no UPS has more than 1 login (that would be us),
-		 * then secondaries are all gone */
+		/* All primary UPSes must be accounted for in the same round. */
 		/* TO THINK: how about redundant setups with several primary-mode
 		 * clients managing an UPS, or possibly different UPSes, with the
 		 * same upsd? */
-		upsdebugx(3, "%s: Max data server logins per UPS still active: %ld", __func__, maxlogins);
-		if (maxlogins <= 1)
+		if (!waiting)
 			return;
 
 		/* after HOSTSYNC seconds, assume secondaries are stuck - and bail */
 		time(&now);
 
-		if (difftime(now, start) > hostsync) {
-			upslogx(LOG_INFO, "Host sync timer expired, forcing shutdown");
-			return;
-		}
+		if (difftime(now, start) > hostsync)
+			break;
 
-		if (maxlogins > 1 && count == 1) {
+		if (count == 1) {
 			do_notify(NULL, NOTIFY_SHUTDOWN_HOSTSYNC, NULL);
 		}
 
 		usleep(250000);
 	}
+
+expired:
+	upslogx(LOG_INFO, "Host sync timer expired, forcing shutdown");
 }
 
 static void forceshutdown(void)

@@ -91,6 +91,16 @@ upsmon will wait up to this many seconds in primary mode for the secondaries
 to disconnect during a shutdown situation.  By default, this is 15
 seconds.
 +
+The primary checks the login count for each UPS it manages in primary
+mode. If a count is unavailable or invalid, it keeps checking until
+all counts in one round show no other clients or HOSTSYNC expires.
+A network request in progress can delay shutdown beyond this interval.
+A zero or negative value skips the primary's login checks and the
+SHUTDOWN_HOSTSYNC notification. The same setting applies to every UPS
+monitored in secondary mode by this process. At zero, the secondary
+still checks whether at least one clock tick has elapsed since the last
+noncritical state, using whole seconds.
++
 When a UPS goes critical (on battery + low battery, or "FSD": forced
 shutdown), the secondary systems are supposed to disconnect and shut
 down right away.  The HOSTSYNC timer keeps the primary upsmon from sitting
@@ -293,7 +303,7 @@ COMMBAD;; Communications lost to the UPS
 
 SHUTDOWN;; The system is being shutdown
 
-SHUTDOWN_HOSTSYNC;; This primary system began the shutdown, and is waiting for secondaries
+SHUTDOWN_HOSTSYNC;; The primary is waiting because another client is logged in or a login count is unavailable
 
 REPLBATT;; The UPS battery is bad and needs to be replaced
 
