@@ -190,14 +190,17 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   even if later samples succeed. Check the diagnostic for the affected destination.
   [PR #3853]
 
-- If applying systemd presets fails, `make install-as-root` now reports
-  failure after processing the other units and attempting its usual
-  service restart. Previously it tried to enable a fixed set of services.
-  Check that monitoring is running. If a local preset conflicts with a
-  masked driver instance or alias, review the site policy. Correct the
-  reported error and rerun the target. If you used this target before,
-  check the enabled state of unrelated services whose local settings
-  differed from their presets. [PR #3947]
+- With systemd presets configured, `make install-as-root` now checks for
+  the preset rule before stopping services. If applying a preset fails,
+  the installer reports the error before continuing to the usual restart
+  steps. It no longer automatically enables a fixed set of services on
+  failure. Check that monitoring is running and that the required services
+  are enabled at boot. Review any conflicts with masked driver instances
+  or aliases, correct the reported error and rerun the target.
+  To select the legacy list, configure with `--without-systemdsystempresetdir`.
+  This can enable services disabled by local policy. If you used this
+  target before, check the enabled state of unrelated services whose local
+  settings differed from their presets. [PR #3947]
 
 - `nut-driver-enumerator` now preserves quotes and backslashes in normalized
   configuration output and decodes values once using NUT token syntax.

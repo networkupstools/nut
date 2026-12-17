@@ -25,6 +25,10 @@ endif !WITH_LIBSYSTEMD_INHIBITOR
 
 if WITH_SYSTEMD_PRESET
 # Use the install list so preset policy is applied only to units we ship.
+# Site drop-ins can link units with Also=, making preset order significant.
+# The enumerator supplies runtime ordering for drivers that need udev settle.
+# install-as-root checks this target with make -n before stopping services.
+# Keep the recipe non-recursive and avoid the '+' prefix so it stays a dry run.
 # Skip masked units. A site preset can also name a masked template instance,
 # so process units separately and reload once even if a preset failed.
 .PHONY: apply-nut-presets
