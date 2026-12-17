@@ -133,6 +133,10 @@ book    nop
 	     from the asciidoc distro, seek there for a file with e.g.
 	     "Shared CSS for AsciiDoc xhtml11 and html5 backends" -->
 	<style type="text/css">
+		.inlinemediaobject img[width="640"] {
+			max-width: 100%;
+			height: auto;
+		}
 		a.anchorjs-link {
 			color: inherit;
 			text-decoration: inherit;

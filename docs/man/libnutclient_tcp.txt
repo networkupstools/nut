@@ -168,34 +168,31 @@ SYNOPSIS
 DESCRIPTION
 -----------
 
-These functions allow to manage connections to linkman:upsd[8]
-using NUT TCP protocol.
+These functions manage TCP connections to linkman:upsd[8].
 
-* The *nutclient_tcp_create_client()* function create the 'NUTCLIENT_TCP_t'
-  context and intend to connect to upsd at 'host' and 'port'.
+* *nutclient_tcp_create_client()* connects to 'host' on 'port' and returns
+  a client handle, or `NULL` if the connection fails. Free the handle
+  with *nutclient_destroy()*.
 +
-The context must be freed by 'nutclient_destroy()'.
+'host' can be a hostname or an IPv4 or IPv6 address, such as "localhost",
+"127.0.0.1" or "::1". The default NUT server port is 3493.
 
-  - 'host' can be a sever name or a valid IPv4 or IPv6 address like
-    "localhost", "127.0.0.1" or "::1".
+* *nutclient_tcp_is_connected()* returns 1 if the client has an open socket
+  and 0 otherwise. It does not query the server.
 
-  - 'port' is a valid TCP port, generally '3493'.
+* *nutclient_tcp_disconnect()* closes the connection.
 
-* The *nutclient_tcp_is_connected()* function test if the connection is valid.
+* *nutclient_tcp_reconnect()* connects again to the same host and port.
+  Disconnect an open connection first. The function returns 0 on success
+  and -1 on failure.
 
-* The *nutclient_tcp_disconnect()* function force to disconnect the specified
-  connection.
+* *nutclient_tcp_set_timeout()* sets the client's requested I/O timeout
+  in seconds. A negative value requests blocking I/O.
 
-* The *nutclient_tcp_reconnect()* function force to reconnect a connection,
-  disconnecting it if needed.
-
-* The *nutclient_tcp_set_timeout()* function set the timeout duration
-  for I/O operations.
-
-* The *nutclient_tcp_get_timeout()* function retrieve the timeout duration
-  for I/O operations.
+* *nutclient_tcp_get_timeout()* returns the value stored by the client.
 +
-'timeout' values are specified in seconds, use negative values for blocking.
+The current implementation stores the requested timeout without applying
+it to the socket. See link:https://github.com/networkupstools/nut/issues/3618[issue #3618].
 
 For `forcessl` and `certverify` integer values, `1` means required, `0` means
 not required, and `-1` (the default) means use the global configuration.

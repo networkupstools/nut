@@ -32,23 +32,23 @@ ifdef::backend-docbook[]
 {0#<refentrytitle>{target}</refentrytitle><manvolnum>{0}</manvolnum>}
 {0#</citerefentry>}
 [linkman2-inlinemacro]
-{2%{1={target}}}
-{2#<citerefentry>}
-{2#<refentrytitle>{1={target}}</refentrytitle><manvolnum>{2}</manvolnum>}
-{2#</citerefentry>}
+{2#<citerefentry><refentrytitle>}{1={target}}{2#</refentrytitle><manvolnum>{2}</manvolnum></citerefentry>}
 [linkmanext-inlinemacro]
 {0%{target}}
 {0#<citerefentry>}
 {0#<refentrytitle>{target}</refentrytitle><manvolnum>{0}</manvolnum>}
 {0#</citerefentry>}
 [linkmanext2-inlinemacro]
-{2%{1={target}}}
-{2#<citerefentry>}
-{2#<refentrytitle>{1={target}}</refentrytitle><manvolnum>{2}</manvolnum>}
-{2#</citerefentry>}
+{2#<citerefentry><refentrytitle>}{1={target}}{2#</refentrytitle><manvolnum>{2}</manvolnum></citerefentry>}
 endif::backend-docbook[]
 
 ifdef::backend-xhtml11[]
+# The website builds all HTML manuals. Other non-Windows builds omit nut.exe.
+ifndef::website[]
+[attributes]
+@HAVE_WINDOWS_FALSE@nut-exe-online=
+endif::website[]
+
 [linkman-inlinemacro]
 <a href="{target}.html">{target}{0?({0})}</a>
 [linkman2-inlinemacro]

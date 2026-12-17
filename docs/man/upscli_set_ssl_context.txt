@@ -33,7 +33,7 @@ CONTEXT OWNERSHIP
 
 SSL context configurations are obtained from the process-wide registry via
 linkman:upscli_get_or_create_ssl_context[3] or 
-linkman:upscli_get_or_create_ssl_context_authconf[3]. The connection holds
+linkman2:upscli_get_or_create_ssl_context[upscli_get_or_create_ssl_context_authconf,3]. The connection holds
 a reference to the registry entry but does not own it; contexts are freed
 only by linkman:upscli_cleanup[3] after all connections are disconnected.
 
@@ -86,7 +86,7 @@ PARAMETERS
 `ssl_ctx`::
 	An opaque SSL context handle obtained from 
 	linkman:upscli_get_or_create_ssl_context[3] or
-	linkman:upscli_get_or_create_ssl_context_authconf[3].
+	linkman2:upscli_get_or_create_ssl_context[upscli_get_or_create_ssl_context_authconf,3].
 	Pass NULL to clear the stored per-connection context reference.
 
 LEGACY BEHAVIOR
@@ -94,7 +94,7 @@ LEGACY BEHAVIOR
 
 When SSL setup proceeds without a per-connection context, the library uses
 the ambient default context created by linkman:upscli_init[3],
-linkman:upscli_init2[3], or linkman:upscli_init_authconf[3]. This provides
+linkman2:upscli_init[upscli_init2,3], or linkman2:upscli_init[upscli_init_authconf,3]. This provides
 backward compatibility with existing client code.
 
 If a context cannot be created for a server's authconf entry that contains
@@ -105,10 +105,10 @@ SEE ALSO
 --------
 
 linkman:upscli_get_or_create_ssl_context[3],
-linkman:upscli_get_or_create_ssl_context_authconf[3],
+linkman2:upscli_get_or_create_ssl_context[upscli_get_or_create_ssl_context_authconf,3],
 linkman:upscli_connect[3], linkman2:upscli_connect[upscli_tryconnect,3],
 linkman:upscli_disconnect[3],
-linkman:upscli_init[3], linkman:upscli_init2[3],
-linkman:upscli_init_authconf[3], linkman:upscli_cleanup[3],
-linkman:upscli_get_authconf_item[3],
+linkman:upscli_init[3], linkman2:upscli_init[upscli_init2,3],
+linkman2:upscli_init[upscli_init_authconf,3], linkman:upscli_cleanup[3],
+linkman2:upscli_find_authconf_item[upscli_get_authconf_item,3],
 `UPSCONN_t` (see linkman:upsclient[3])

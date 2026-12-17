@@ -75,7 +75,12 @@ Platform management
 Windows
 ^^^^^^^
 
+ifdef::nut-exe-online[]
+- link:{NUT_WEBSITE_BASE}/docs/man/nut.exe.html[nut.exe(8)]
+endif::nut-exe-online[]
+ifndef::nut-exe-online[]
 - linkman:nut.exe[8]
+endif::nut-exe-online[]
 
 //////////////////////////////////////////////////////////
 
@@ -133,7 +138,7 @@ Client library
 - linkman:upscli_add_host_cert[3]
 - linkman:upscli_cleanup[3]
 - linkman:upscli_connect[3]
-- linkman:upscli_tryconnect[3]
+- linkman2:upscli_connect[upscli_tryconnect,3]
 - linkman:upscli_disconnect[3]
 - linkman:upscli_fd[3]
 - linkman:upscli_get[3]
