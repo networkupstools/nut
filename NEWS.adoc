@@ -1091,6 +1091,8 @@ https://github.com/networkupstools/nut/milestone/13
       reports `OL DISCHRG` for the Ugreen US3000, whose firmware raises the
       `Discharging` status bit together with `ACPresent` while on mains;
       `Discharging` is now only trusted when AC is not present. [issue #2987]
+    * Added the `fenicepower-hid` subdriver for the Fenice Power BK 1000
+      (USB ID `3876:ffff`). [PR #3954]
 
  - `snmp-ups` driver updates:
     * The `vertiv`, `mge` and `cpqpower` mappings no longer write to UPS

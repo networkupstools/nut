@@ -29,7 +29,7 @@
  */
 
 #define DRIVER_NAME	"Generic HID driver"
-#define DRIVER_VERSION	"0.76"
+#define DRIVER_VERSION	"0.77"
 
 #define HU_VAR_WAITBEFORERECONNECT "waitbeforereconnect"
 
@@ -72,6 +72,7 @@
 #	include "tripplite-hid.h"
 #	include "ugreen-hid.h"
 #	include "vertiv-hid.h"
+#	include "fenicepower-hid.h"
 #endif	/* !SHUT_MODE => USB */
 
 /* Reference list of available subdrivers */
@@ -100,6 +101,7 @@ static subdriver_t *subdriver_list[] = {
 	&tripplite_subdriver,
 	&ugreen_subdriver,
 	&vertiv_subdriver,
+	&fenicepower_subdriver,
 #endif	/* !SHUT_MODE => USB */
 	NULL
 };
