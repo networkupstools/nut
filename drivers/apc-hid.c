@@ -32,10 +32,13 @@
 #include "apc-hid.h"
 #include "usb-common.h"
 
-#define APC_HID_VERSION "APC HID 0.102"
+#define APC_HID_VERSION "APC HID 0.103"
 
 /* APC */
 #define APC_VENDORID	0x051d
+
+/* See apc_interrupt_min_gap_default() */
+#define APC_BX_INTERRUPT_MIN_GAP_US	1000L
 
 /* Tweaks */
 static char * tweak_max_report[] = {
@@ -508,6 +511,33 @@ static const char *apc_format_serial(HIDDevice_t *hd) {
 	return hd->Serial;
 }
 
+/* Back-UPS BXnnnMI/BXnnnnMI units do not answer a USB control request sent
+ * right after an interrupt report: it times out after 5 s (issue #3926) */
+static long apc_interrupt_min_gap_default(HIDDevice_t *hd)
+{
+	size_t	productLen = hd->Product ? strlen(hd->Product) : 0;
+
+	if (hd->VendorID == APC_VENDORID && hd->ProductID == 0x0002
+	&&  productLen > 6	/* BXnnnMI at least */
+	&&  (strstr(hd->Product, " BX") || strstr(hd->Product, "BX") == hd->Product)
+	&&  hd->Product[productLen - 2] == 'M' && hd->Product[productLen - 1] == 'I'
+	) {
+		return APC_BX_INTERRUPT_MIN_GAP_US;
+	}
+
+	return 0;
+}
+
+static subdriver_aux_t apc_aux = {
+	NULL,	/* makevartable */
+	NULL,	/* initups */
+	NULL,	/* initinfo */
+	NULL,	/* updateinfo */
+	NULL,	/* cleanup */
+	NULL,	/* request_min_gap_default */
+	apc_interrupt_min_gap_default,
+};
+
 /* this function allows the subdriver to "claim" a device: return 1 if
  * the device is supported by this subdriver, else 0. */
 static int apc_claim(HIDDevice_t *hd) {
@@ -621,5 +651,5 @@ subdriver_t apc_subdriver = {
 	apc_format_mfr,
 	apc_format_serial,
 	apc_fix_report_desc,
-	NULL,
+	&apc_aux,
 };

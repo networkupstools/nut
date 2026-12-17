@@ -38,9 +38,7 @@ static void get_numlogins(nut_ctype_t *client, const char *upsname)
 		return;
 	}
 
-	if (!ups_available(ups, client))
-		return;
-
+	/* Login state belongs to upsd, even while the driver is offline. */
 	sendback(client, "NUMLOGINS %s %d\n", upsname, ups->numlogins);
 }
 
@@ -236,6 +234,15 @@ static void get_var(nut_ctype_t *client, const char *upsname, const char *var)
 		return;
 	}
 
+	/* upsd owns the FSD latch. Report it even if there is no fresh
+	 * driver status to append. */
+	if (ups->fsd && !strcasecmp(var, "ups.status")) {
+		val = ups_available(ups, NULL) ? sstate_getinfo(ups, var) : NULL;
+		sendback(client, "VAR %s %s \"FSD%s%s\"\n", upsname, var,
+			(val && *val) ? " " : "", val ? val : "");
+		return;
+	}
+
 	if (!ups_available(ups, client))
 		return;
 
@@ -246,11 +253,7 @@ static void get_var(nut_ctype_t *client, const char *upsname, const char *var)
 		return;
 	}
 
-	/* handle special case for status */
-	if ((!strcasecmp(var, "ups.status")) && (ups->fsd))
-		sendback(client, "VAR %s %s \"FSD %s\"\n", upsname, var, val);
-	else
-		sendback(client, "VAR %s %s \"%s\"\n", upsname, var, val);
+	sendback(client, "VAR %s %s \"%s\"\n", upsname, var, val);
 }
 
 void net_get(nut_ctype_t *client, size_t numarg, const char **arg)
