@@ -350,7 +350,7 @@ endif HAVE_WINDOWS
 USBHID_UPS_SUBDRIVERS = apc-hid.c arduino-hid.c belkin-hid.c cps-hid.c explore-hid.c \
  liebert-hid.c mge-hid.c powercom-hid.c tripplite-hid.c ugreen-hid.c idowell-hid.c microdowell-hid.c \
  openups-hid.c powervar-hid.c delta_ups-hid.c ecoflow-hid.c ever-hid.c \
- legrand-hid.c salicru-hid.c vertiv-hid.c
+ legrand-hid.c salicru-hid.c vertiv-hid.c fenicepower-hid.c
 usbhid_ups_SOURCES = usbhid-ups.c libhid.c hidparser.c $(USBHID_UPS_SUBDRIVERS)
 # NOTE: some Ecoflow devices include USB HID and USB CDC ACM (serial)
 #  interfaces, and since PR https://github.com/networkupstools/nut/pull/3569
@@ -572,6 +572,7 @@ dist_noinst_HEADERS = \
  nutdrv_qx_voltronic-axpert.h nutdrv_qx_voltronic-qs.h nutdrv_qx_voltronic-qs-hex.h \
  nutdrv_qx_zinto.h \
  upsdrvquery.h \
+ fenicepower-hid.h \
  xppc-mib.h huawei-mib.h eaton-ats16-nmc-mib.h eaton-ats16-nm2-mib.h apc-ats-mib.h raritan-px2-mib.h vertiv-mib.h voltronic-mib.h eaton-ats30-mib.h \
  apc-pdu-mib.h apc-epdu-mib.h \
  ecoflow-cdc-protocol.h ecoflow-hid-aux-cdc.h ecoflow-hid.h \
