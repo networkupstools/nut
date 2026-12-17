@@ -114,6 +114,16 @@ endif !ENABLE_SHARED_PRIVATE_LIBS
 $(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
 $(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la $(top_builddir)/clients/libupsclient-version.h
 
+# The scanner library recipe generates this header before some of the tests
+# can include it. We do not want however those sources to depend on this header
+# in Makefile terms, because this causes libnutscan to get built for `dist`.
+$(top_builddir)/tools/nut-scanner/nutscan-snmp.h: $(top_builddir)/tools/nut-scanner/libnutscan.la
+if WITH_SNMP
+DEP_NUTSCAN_SNMP_H = $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
+else !WITH_SNMP
+DEP_NUTSCAN_SNMP_H =
+endif !WITH_SNMP
+
 TESTS += test_cgilib
 test_cgilib_SOURCES = test_cgilib.c
 nodist_test_cgilib_SOURCES = cgilib.c
@@ -419,18 +429,20 @@ if WITH_SNMP_STATIC
 NUTSCAN_THREADING_TEST_LDADD += $(LIBNETSNMP_LIBS_EXEC)
 endif WITH_SNMP_STATIC
 
+# NOTE: if we build WITH_SNMP, nutscan-thread-test.c requires
+# a generated $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
+# but we can't spell that out in the makefile dependency chain
+# for the source file, so we use a DEP_NUTSCAN_SNMP_H variable
+# which may be empty in non-SNMP builds, in DEPENDENCIES below.
+
 TESTS += nutscan-nut-test
 nutscan_nut_test_SOURCES = nutscan-thread-test.c
 nutscan_nut_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=3
 nutscan_nut_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_nut_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
-nutscan_nut_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+nutscan_nut_test_DEPENDENCIES = $(DEP_NUTSCAN_SNMP_H) $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 
 if WITH_SNMP
-# The scanner library generates this header before the test can include it.
-$(top_builddir)/tools/nut-scanner/nutscan-snmp.h: $(top_builddir)/tools/nut-scanner/libnutscan.la
-nutscan-thread-test.c: $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
-
 TESTS += nutscan-snmp-test
 nutscan_snmp_test_SOURCES = nutscan-thread-test.c
 nutscan_snmp_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNETSNMP_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=1
@@ -445,7 +457,7 @@ nutscan_ipmi_test_SOURCES = nutscan-thread-test.c
 nutscan_ipmi_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=2
 nutscan_ipmi_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_ipmi_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
-nutscan_ipmi_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+nutscan_ipmi_test_DEPENDENCIES = $(DEP_NUTSCAN_SNMP_H) $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_IPMI
 
 if WITH_NEON
@@ -454,7 +466,7 @@ nutscan_xml_test_SOURCES = nutscan-thread-test.c
 nutscan_xml_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNEON_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=4
 nutscan_xml_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_xml_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
-nutscan_xml_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+nutscan_xml_test_DEPENDENCIES = $(DEP_NUTSCAN_SNMP_H) $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_NEON
 endif WITH_THREADING
 
