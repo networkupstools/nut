@@ -1402,20 +1402,23 @@ void UpsmonConfigParser::onParseDirective(const std::string& directiveName, char
 		}
 		else if(directiveName == "MONITOR")
 		{
+			// An unquoted bracketed address is split into several tokens.
+			// Do not mistake the resulting "ups@" for a bare UPS name.
+			if (!values.empty() && (values.front().empty() || values.front().back() == '@'))
+				throw std::invalid_argument("Incomplete MONITOR address. Quote the entire UPS identifier for IPv6.");
+
 			if (values.size() == 5 || values.size() == 6)
 			{
 				UpsmonConfiguration::Monitor monitor;
 				ConfigParamList::const_iterator it = values.begin();
-				std::stringstream upsAtHost(*it++);
-				std::string wordToken;
-				/*
-				 * Why didn't the original author just receive the words
-				 * into their target strings?.. e.g.:
-				 *     std::getline(upsAtHost, monitor.upsname, '@');
-				 *     std::getline(upsAtHost, monitor.hostname);
-				 */
-				monitor.upsname = (static_cast<void>(std::getline(upsAtHost, wordToken, '@')), wordToken);
-				monitor.hostname = (static_cast<void>(std::getline(upsAtHost, wordToken)), wordToken);
+				const std::string &system = *it++;
+				const std::string::size_type at = system.find('@');
+				if (at == std::string::npos && values.size() == 6)
+					throw std::invalid_argument("MONITOR port requires a host");
+
+				monitor.upsname = system.substr(0, at);
+				if (at != std::string::npos)
+					monitor.hostname = system.substr(at + 1);
 				monitor.port = (values.size() == 6 ? *StringToSettableNumber<uint16_t>(*it++) : 0u);
 				monitor.powerValue = StringToSettableNumber<unsigned int>(*it++);
 				monitor.username = *it++;

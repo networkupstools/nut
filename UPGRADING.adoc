@@ -119,6 +119,17 @@ Changes from 2.8.5 to 2.8.6
   if the requested value is larger than what is allowed (minus some reserve
   for configuration files and other use-cases). [issue #3365]
 
+- If you edited `upsmon.conf` with `nutconf`, compare each `MONITOR` destination
+  with your original configuration. A bare name such as `rack` could have
+  become `rack@rack`. Restore the bare name if you intended localhost.
+  An explicit host can legitimately have the same name as the UPS.
++
+When editing with `nutconf`, quote the complete UPS identifier if it
+contains a bracketed IPv6 address, for example `"rack@[::1]:4555"`.
+The tool now refuses to rewrite an incomplete host. A port requires
+an explicit host. In `libnutconf`, a bare UPS name now has an empty
+`hostname` and a zero `port`, indicating the defaults. [PR #3945]
+
 - If an earlier version of `nutconf` edited `upsmon.conf`, check each
   `MONITOR` role against your intended configuration. An entry using
   `master` or a mixed-case spelling of `primary` could have been saved
