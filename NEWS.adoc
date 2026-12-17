@@ -1499,6 +1499,10 @@ https://github.com/networkupstools/nut/milestone/13
     * Added a `clean_exit()` handler similar to that in `upsmon`. [PR #3499]
 
  - `upsd` data server updates:
+    * Discard buffered plaintext and parser state when `upsd` upgrades a
+      client connection to TLS. Accepted upgrades that do not complete now
+      close the connection, while refused or unsupported upgrades retain
+      normal plaintext behavior. [PR #3840]
     * Keep the forced shutdown flag and login count available to monitors
       when a UPS driver disconnects or its data goes stale. [PR #3935]
     * Escape variable and command descriptions from `cmdvartab` when sending
