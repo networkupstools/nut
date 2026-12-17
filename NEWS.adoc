@@ -1074,6 +1074,8 @@ https://github.com/networkupstools/nut/milestone/13
       The frame is decoded only for the product strings the subdriver lists;
       sibling models on the same USB ID still claim the subdriver to get the
       standard mappings, but publish no vendor values. [issue #3779]
+    * Added the `fenicepower-hid` subdriver for the Fenice Power BK 1000
+      (USB ID `3876:ffff`). [PR #3954]
 
  - `snmp-ups` driver updates:
     * The `vertiv`, `mge` and `cpqpower` mappings no longer write to UPS
