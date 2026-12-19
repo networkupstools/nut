@@ -45,7 +45,7 @@
 
 /* #define DEBUG */
 
-static info_lkp_t ietf_battery_info[] = {
+info_lkp_t ietf_battery_info[] = {
 	info_lkp_default(1, ""),	/* unknown */
 	info_lkp_default(2, ""),	/* batteryNormal */
 	info_lkp_default(3, "LB"),	/* batteryLow */
@@ -127,7 +127,7 @@ static snmp_info_t ietf_mib[] = {
 	snmp_info_default("debug.upsIdentAttachedDevices", ST_FLAG_STRING, SU_INFOSIZE, IETF_OID_UPS_MIB "1.6.0", "", 0, NULL), /* upsIdentAttachedDevices */
 #endif
 	/* Battery Group */
-	snmp_info_default("ups.status", ST_FLAG_STRING, SU_INFOSIZE, IETF_OID_UPS_MIB "2.1.0", "", SU_STATUS_BATT, ietf_battery_info), /* upsBatteryStatus */
+	snmp_info_default("ups.status", ST_FLAG_STRING, SU_INFOSIZE, IETF_OID_BATTERY_STATUS, "", SU_STATUS_BATT, ietf_battery_info), /* upsBatteryStatus */
 #ifdef DEBUG
 	snmp_info_default("debug.upsSecondsOnBattery", 0, 1.0, IETF_OID_UPS_MIB "2.2.0", "", 0, NULL), /* upsSecondsOnBattery */
 #endif

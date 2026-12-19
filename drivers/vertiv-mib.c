@@ -27,7 +27,7 @@
 
 #include "vertiv-mib.h"
 
-#define VERTIV_MIB_VERSION "0.01"
+#define VERTIV_MIB_VERSION "0.02"
 
 /* Base OIDs from IS-UNITY-DP Card */
 #define VERTIV_BASEOID		".1.3.6.1.4.1.476.1.42"
@@ -140,13 +140,8 @@ static snmp_info_t vertiv_mib[] = {
 	snmp_info_default("beeper.mute",    0, 1, "1.3.6.1.2.1.33.1.9.8.0", "3", SU_TYPE_CMD, NULL),
 #endif	/* VERTIV_WITH_IETF_BEEPER_FALLBACK */
 
-	/* Shutdown / Restart Control
-	 * NOTE: Other sources suggest
-	 *   "ups.delay.shutdown" => VERTIV_BASEOID ".3.3.5.1.0"
-	 *   "ups.delay.start"    => VERTIV_BASEOID ".3.3.5.2.0"
-	 */
-	snmp_info_default("ups.delay.shutdown", ST_FLAG_RW, 1.0, VERTIV_VAL_OID ".5814", "", SU_TYPE_TIME | SU_FLAG_OK, NULL),
-	snmp_info_default("ups.delay.start",    ST_FLAG_RW, 1.0, VERTIV_VAL_OID ".5816", "", SU_TYPE_TIME | SU_FLAG_OK, NULL),
+	/* On the PSI5, writing flexible data point 5814 schedules a shutdown
+	 * and writing 5816 schedules output startup. Keep both out of set_delays(). */
 
 	/* end of structure. */
 	snmp_info_sentinel

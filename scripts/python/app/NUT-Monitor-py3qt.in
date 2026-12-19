@@ -754,7 +754,13 @@ class interface :
             fav_data["auth"] = self.__widgets["ups_authentication_check"].isChecked()
             if fav_data["auth"] :
                 fav_data["login"]    = self.__widgets["ups_authentication_login"].text()
-                fav_data["password"] = base64.b64encode( self.__widgets["ups_authentication_password"].text().encode('ascii') ).decode('ascii')
+                # A pasted line ending is not part of the protocol password.
+                password = self.__widgets["ups_authentication_password"].text().rstrip('\r\n')
+                if any( ord(c) > 127 for c in password ) :
+                    self.gui_status_message( _("The password must contain only ASCII characters") )
+                    self.__widgets["main_window"].setEnabled( True )
+                    return
+                fav_data["password"] = password
 
             fav_name = dialog.entry4.text()
             self.__favorites[ fav_name ] = fav_data
@@ -804,9 +810,8 @@ class interface :
             # reactions with the 'check_gui_fields' function.
             if ( self.__favorites[fav_name].get("auth", False ) ) :
                 self.__widgets["ups_authentication_check"].setChecked( True )
-                password = base64.b64decode( self.__favorites[fav_name].get("password","") ).decode('ascii')
                 self.__widgets["ups_authentication_login"].setText( self.__favorites[fav_name].get("login","") )
-                self.__widgets["ups_authentication_password"].setText( password )
+                self.__widgets["ups_authentication_password"].setText( self.__favorites[fav_name].get("password","") )
 
             self.__widgets["ups_host_entry"].setText( self.__favorites[fav_name].get("host","") )
             self.__widgets["ups_port_entry"].setValue( int( self.__favorites[fav_name].get( "port", 3493 ) ) )
@@ -958,7 +963,7 @@ class interface :
                             fav_data["login"]    = conf.get( current, "login" )
 
                             try :
-                                fav_data["password"] = base64.decodebytes( conf.get( current, "password" ).encode('ascii') ).decode('ascii')
+                                fav_data["password"] = base64.decodebytes( conf.get( current, "password" ).encode('ascii') ).decode('ascii').rstrip('\r\n')
 
                             except :
                                 # If the password is not in base64, let the field empty
@@ -990,6 +995,8 @@ class interface :
             for k, v in self.__favorites[ current ].items() :
                 if isinstance( v, bool ) :
                     v = str( v )
+                elif k == "password" :
+                    v = base64.b64encode( v.encode('ascii') ).decode('ascii')
                 save_conf.set( current, k, v )
 
         try :
@@ -1251,16 +1258,30 @@ class gui_updater :
     __parent_class = None
     __stop_thread  = False
     was_online = True
-    __reconnect_attempted = False
 
     def __init__( self, parent_class ) :
         self.__parent_class = parent_class
-        self.__reconnect_attempted = False
-
-    def start( self ) :
+        self.__status_icon = None
         self.__timer = QTimer()
         self.__timer.timeout.connect(self.__update)
+        self.__reconnect_timer = QTimer()
+        self.__reconnect_timer.setSingleShot(True)
+        self.__reconnect_timer.timeout.connect(self.__attempt_reconnect)
+
+    def start( self ) :
         self.__timer.start(1000)
+
+    def __update_power_icon( self, ups_vars ) :
+        status = ups_vars.get(b"ups.status", b"").split()
+        if b"OB" in status:
+            icon = "on_battery"
+        elif b"OL" in status:
+            icon = "on_line"
+        else:
+            return
+        if self.__status_icon != icon:
+            self.__parent_class.change_status_icon(icon, blink=(icon == "on_battery"))
+            self.__status_icon = icon
 
     def __update( self ) :
 
@@ -1283,6 +1304,7 @@ class gui_updater :
             try :
                 vars = self.__parent_class._interface__ups_handler.GetUPSVars( ups )
                 self.__parent_class._interface__ups_vars = vars
+                self.__update_power_icon(vars)
 
                 # Text displayed on the status frame
                 text_left   = ""
@@ -1296,15 +1318,12 @@ class gui_updater :
                 if ( vars.get(b"ups.status").find(b"OL") != -1 ) :
                     status_parts.append( "<font color=\"#009000\"><b>%s</b></font>" % _("Online") )
                     tooltip_status_parts.append( _("Online") )
-                    if not self.was_online :
-                        self.__parent_class.change_status_icon( "on_line", blink=False )
-                        self.was_online = True
+                    self.was_online = True
 
                 if ( vars.get(b"ups.status").find(b"OB") != -1 ) :
                     status_parts.append( "<font color=\"#900000\"><b>%s</b></font>" % _("On batteries") )
                     tooltip_status_parts.append( _("On batteries") )
                     if self.was_online :
-                        self.__parent_class.change_status_icon( "on_battery", blink=True )
                         self.__parent_class.gui_status_notification( _("Device is running on batteries"), "on_battery.png" )
                         self.was_online = False
 
@@ -1374,7 +1393,12 @@ class gui_updater :
                     autonomy = int( float( vars.get( b"battery.runtime", 0 ) ) )
 
                     if ( autonomy >= 3600 ) :
-                        info = time.strftime( _("<b>%H hours %M minutes %S seconds</b>"), time.gmtime( autonomy ) )
+                        # The catalogs use strftime fields, but %H should show total elapsed hours.
+                        hours = "%02d" % (autonomy // 3600)
+                        duration_format = _("<b>%H hours %M minutes %S seconds</b>")
+                        # Preserve escaped percent signs in the translated format.
+                        duration_format = "%%".join( part.replace("%H", hours) for part in duration_format.split("%%") )
+                        info = time.strftime( duration_format, time.gmtime( autonomy % 86400 ) )
                     elif ( autonomy > 300 ) :
                         info = time.strftime( _("<b>%M minutes %S seconds</b>"), time.gmtime( autonomy ) )
                     else :
@@ -1388,36 +1412,24 @@ class gui_updater :
                 # Display UPS status as tooltip for tray icon
                 self.__parent_class._interface__widgets["status_icon"].setToolTip( "\n".join( tooltip_lines ) )
 
-            except (socket.error, ConnectionError, EOFError, OSError, PyNUT.PyNUTError) as e:
-                # Connection error detected - attempt automatic reconnection
-                if not self.__reconnect_attempted and self.__parent_class._interface__connected:
-                    self.__reconnect_attempted = True
-                    self.__parent_class.gui_status_message( _("Connection lost - attempting to reconnect...") )
-                    self.__parent_class.gui_status_notification( _("Connection lost"), "warning.png" )
-
-                    # Stop the current timer
-                    self.__timer.stop()
-
-                    # Close the socket to avoid "Broken pipe" in subsequent calls if any
-                    if self.__parent_class._interface__ups_handler:
-                        self.__parent_class._interface__ups_handler.disconnect()
-
-                    # Schedule reconnection attempt after 2 seconds
-                    QTimer.singleShot(2000, self.__attempt_reconnect)
-                elif self.__reconnect_attempted:
-                    # Reconnection already in progress, just ignore this update
-                    pass
-                else:
-                    self.__parent_class._interface__online = None
-                    self.__parent_class.change_status_icon( "warning", blink=True )
-                    self.__parent_class.gui_status_message( _("Error from '{0}' ({1})").format( ups, sys.exc_info()[1] ) )
-                    self.__parent_class.gui_status_notification( _("Error from '{0}'\n{1}").format( ups, sys.exc_info()[1] ), "warning.png" )
+            except (socket.error, ConnectionError, EOFError, OSError, PyNUT.PyNUTError):
+                self.__timer.stop()
+                self.__parent_class._interface__ups_handler.disconnect()
+                self.__parent_class._interface__ups_handler = None
+                message = _("Connection lost - attempting to reconnect...")
+                self.__status_icon = "warning"
+                self.__parent_class.change_status_icon(self.__status_icon, blink=True)
+                self.__parent_class._interface__widgets["status_icon"].setToolTip(message)
+                self.__parent_class.gui_status_message(message)
+                self.__parent_class.gui_status_notification( _("Connection lost"), "warning.png" )
+                self.__reconnect_timer.start(2000)
 
     def __attempt_reconnect( self ) :
         """Attempt to reconnect to the UPS after a connection loss."""
         if self.__stop_thread:
             return
 
+        ups_handler = None
         try:
             # Get connection parameters from the parent class
             host = self.__parent_class._interface__widgets["ups_host_entry"].text()
@@ -1428,12 +1440,6 @@ class gui_updater :
             if self.__parent_class._interface__widgets["ups_authentication_check"].isChecked():
                 login = self.__parent_class._interface__widgets["ups_authentication_login"].text()
                 password = self.__parent_class._interface__widgets["ups_authentication_password"].text()
-
-            # Teardown old connection handler properly
-            old_handler = self.__parent_class._interface__ups_handler
-            if old_handler is not None:
-                old_handler.disconnect()
-                del old_handler
 
             # Create a new connection handler
             ac = PyNUT.AuthConf.getAuthConf(host=host, port=port, user=login)
@@ -1457,48 +1463,40 @@ class gui_updater :
             srv_upses = ups_handler.GetUPSList()
 
             if ups.encode('ascii') not in srv_upses:
-                self.__parent_class.gui_status_message( _("UPS '{0}' not found after reconnection").format(ups) )
-                self.__reconnect_attempted = False
-                # Restart the timer to continue polling
-                self.__timer.start(1000)
-                return
+                raise PyNUT.PyNUTError( _("UPS '{0}' not found after reconnection").format(ups) )
 
             if not ups_handler.CheckUPSAvailable(ups):
-                self.__parent_class.gui_status_message( _("UPS '{0}' is still not reachable").format(ups) )
-                self.__reconnect_attempted = False
-                self.__timer.start(1000)
-                return
+                raise PyNUT.PyNUTError( _("UPS '{0}' is still not reachable").format(ups) )
 
-            # Connection successful - update the parent class
-            self.__parent_class._interface__ups_handler = ups_handler
-            self.__parent_class._interface__connected = True
-            self.__reconnect_attempted = False
-
-            # Refresh UPS data
             commands = ups_handler.GetUPSCommands(ups)
-            self.__parent_class._interface__ups_commands = list(commands.keys())
-            self.__parent_class._interface__ups_commands.sort()
-
-            self.__parent_class._interface__ups_vars = ups_handler.GetUPSVars(ups)
-            self.__parent_class._interface__ups_rw_vars = ups_handler.GetRWVars(ups)
-
-            # Update the GUI
-            self.__parent_class._interface__gui_update_ups_vars_view()
-            self.__parent_class.change_status_icon("on_line", blink=False)
-            self.__parent_class.gui_status_message( _("Reconnected to '{0}' on {1}").format(ups, host) )
-            self.__parent_class.gui_status_notification( _("Reconnected to UPS"), "on_line.png" )
+            ups_vars = ups_handler.GetUPSVars(ups)
+            ups_rw_vars = ups_handler.GetRWVars(ups)
 
         except (socket.error, ConnectionError, EOFError, OSError, PyNUT.PyNUTError) as e:
+            if ups_handler is not None:
+                ups_handler.disconnect()
             self.__parent_class.gui_status_message( _("Reconnection failed: {0}").format(str(e)) )
-            self.__reconnect_attempted = False
+            # Back off between attempts, up to 30 seconds.
+            self.__reconnect_timer.start(min(2 * self.__reconnect_timer.interval(), 30000))
+            return
 
-        # Restart the timer to continue polling
+        # Resume polling only after all reads on the new connection succeeded.
+        self.__parent_class._interface__ups_handler = ups_handler
+        self.__parent_class._interface__ups_commands = sorted(commands)
+        self.__parent_class._interface__ups_vars = ups_vars
+        self.__parent_class._interface__ups_rw_vars = ups_rw_vars
+        self.__parent_class._interface__gui_update_ups_vars_view()
+        self.__update_power_icon(ups_vars)
+        message = _("Reconnected to '{0}' on {1}").format(ups, host)
+        self.__parent_class._interface__widgets["status_icon"].setToolTip(message)
+        self.__parent_class.gui_status_message(message)
+        self.__parent_class.gui_status_notification( _("Reconnected to UPS"), self.__status_icon + ".png" )
         self.__timer.start(1000)
 
     def stop_thread( self ) :
         self.__stop_thread = True
-        if hasattr(self, '_gui_updater__timer'):
-            self.__timer.stop()
+        self.__timer.stop()
+        self.__reconnect_timer.stop()
 
 
 #-----------------------------------------------------------------------
@@ -1512,6 +1510,9 @@ if __name__ == "__main__" :
     gettext.bindtextdomain( APP, DIR )
     gettext.textdomain( APP )
     _ = gettext.gettext
+    for _qt_mod in ('PyQt6.QtCore', 'PyQt5.QtCore'):
+        if _qt_mod in sys.modules:
+            sys.modules[_qt_mod].QCoreApplication.translate = staticmethod(lambda ctx, text, disambig=None, n=-1: _(text))
 
     for module in ( gettext, ) :
          module.bindtextdomain( APP, DIR )
