@@ -127,7 +127,6 @@ class interface :
     __ups_rw_vars                    = None
     __gui_thread                     = None
     __current_ups                    = None
-    __reconnect_attempted            = False
 
     __login_manually_edited          = False
     __password_manually_edited       = False
@@ -677,7 +676,8 @@ class interface :
             fav_data["auth"] = self.__widgets["ups_authentication_check"].get_active()
             if fav_data["auth"] :
                 fav_data["login"]    = self.__widgets["ups_authentication_login"].get_text()
-                fav_data["password"] = base64.b64encode( self.__widgets["ups_authentication_password"].get_text() )
+                # A pasted line ending is not part of the protocol password.
+                fav_data["password"] = self.__widgets["ups_authentication_password"].get_text().rstrip('\r\n')
 
             fav_name = dialog_interface.get_widget("entry4").get_text()
             self.__favorites[ fav_name ] = fav_data
@@ -733,9 +733,8 @@ class interface :
             # reactions with the 'check_gui_fields' function.
             if ( self.__favorites[fav_name].get("auth", False ) ) :
                 self.__widgets["ups_authentication_check"].set_active( True )
-                password = base64.b64decode( self.__favorites[fav_name].get("password","") )
                 self.__widgets["ups_authentication_login"].set_text( self.__favorites[fav_name].get("login","") )
-                self.__widgets["ups_authentication_password"].set_text( password )
+                self.__widgets["ups_authentication_password"].set_text( self.__favorites[fav_name].get("password","") )
 
             self.__widgets["ups_host_entry"].set_text( self.__favorites[fav_name].get("host","") )
             self.__widgets["ups_port_entry"].set_value( float(self.__favorites[fav_name].get("port",3493.0)) )
@@ -892,7 +891,7 @@ class interface :
                             fav_data["login"]    = conf.get( current, "login" )
 
                             try :
-                                fav_data["password"] = base64.decodestring( conf.get( current, "password" ) )
+                                fav_data["password"] = base64.decodestring( conf.get( current, "password" ) ).rstrip('\r\n')
 
                             except :
                                 # If the password is not in base64, let the field empty
@@ -922,6 +921,8 @@ class interface :
         for current in self.__favorites.keys() :
             save_conf.add_section( current )
             for k, v in self.__favorites[ current ].iteritems() :
+                if k == "password" :
+                    v = base64.b64encode( v )
                 save_conf.set( current, k, v )
 
         try :
@@ -1011,7 +1012,6 @@ class interface :
     # Connect to the selected UPS using parameters (host,port,login,pass)
     def connect_to_ups( self, widget=None ) :
 
-        self.__reconnect_attempted = False
         host     = self.__widgets["ups_host_entry"].get_text()
         port     = int( self.__widgets["ups_port_entry"].get_value() )
         login    = None
@@ -1021,23 +1021,21 @@ class interface :
             login    = self.__widgets["ups_authentication_login"].get_text()
             password = self.__widgets["ups_authentication_password"].get_text()
 
+        # Use the same connection settings for retries without reading GTK
+        # widgets from the updater thread.
         ac = PyNUT.AuthConf.getAuthConf(host=host, port=port, user=login)
-        try :
+        if ac:
+            ac = ac.clone()
+            ac.user = login
+            ac.password = password
+
+        def new_client() :
             if ac:
-                ac = ac.clone()
-                if self.__widgets["ups_authentication_check"].get_active() :
-                    # If the user entered something, honor that.
-                    # Otherwise, re-use what we suggested.
-                    ac.user = login
-                    ac.password = password
-                else:
-                    ac.user = None
-                    ac.password = None
+                return PyNUT.PyNUTClient.from_authconf( ac )
+            return PyNUT.PyNUTClient( host=host, port=port, login=login, password=password )
 
-                self.__ups_handler = PyNUT.PyNUTClient.from_authconf( ac )
-            else:
-                self.__ups_handler = PyNUT.PyNUTClient( host=host, port=port, login=login, password=password )
-
+        try :
+            self.__ups_handler = new_client()
         except :
             self.gui_status_message( _("Error connecting to '{0}' ({1})").format( host, sys.exc_info()[1] ) )
             self.gui_status_notification( _("Error connecting to '{0}'\n{1}").format( host, sys.exc_info()[1] ), "warning.png" )
@@ -1065,16 +1063,7 @@ class interface :
         self.__widgets["menu_favorites_root"].set_sensitive( False )
         self.__widgets["ups_params_box"].hide()
 
-        commands = self.__ups_handler.GetUPSCommands( self.__current_ups )
-        self.__ups_commands = commands.keys()
-        self.__ups_commands.sort()
-
-        # Refresh UPS commands combo box
-        self.__widgets["ups_commands_combo_store"].clear()
-        for desc in self.__ups_commands :
-            self.__widgets["ups_commands_combo_store"].append( [ "%s\n<span color=\"#707070\">%s</span>" % ( desc, commands[desc] ) ] )
-
-        self.__widgets["ups_commands_combo"].set_active( 0 )
+        self.__gui_update_ups_commands( self.__ups_handler.GetUPSCommands( self.__current_ups ) )
 
         # Update UPS vars manually before the thread
         self.__ups_vars    = self.__ups_handler.GetUPSVars( self.__current_ups )
@@ -1085,11 +1074,27 @@ class interface :
         self.__widgets["main_window"].resize( 1, 1 )
 
         # Start the GUI updater thread
-        self.__gui_thread = gui_updater( self )
+        self.__gui_thread = gui_updater( self, new_client, host )
         self.__gui_thread.start()
 
         self.gui_status_message( _("Connected to '{0}' on {1}").format( self.__current_ups, host ) )
 
+
+    def __gui_update_ups_commands( self, commands, keep_selection=False ) :
+        combo = self.__widgets["ups_commands_combo"]
+        selected = None
+        if keep_selection and combo.get_active() >= 0 :
+            selected = self.__ups_commands[combo.get_active()]
+
+        self.__ups_commands = commands.keys()
+        self.__ups_commands.sort()
+
+        # Refresh UPS commands combo box
+        self.__widgets["ups_commands_combo_store"].clear()
+        for desc in self.__ups_commands :
+            self.__widgets["ups_commands_combo_store"].append( [ "%s\n<span color=\"#707070\">%s</span>" % ( desc, commands[desc] ) ] )
+
+        combo.set_active( self.__ups_commands.index(selected) if selected in commands else 0 )
 
     #-------------------------------------------------------------------
     # Refresh UPS vars in the treeview
@@ -1114,6 +1119,9 @@ class interface :
     # Disconnect from the UPS
     def disconnect_from_ups( self, widget=None ) :
 
+        if self.__gui_thread is not None :
+            self.__gui_thread.stop_thread()
+            self.__gui_thread = None
         self.__connected = False
         self.__widgets["ups_connect"].show()
         self.__widgets["ups_disconnect"].hide()
@@ -1126,10 +1134,7 @@ class interface :
         # Try to resize the main window...
         self.__widgets["main_window"].resize( 1, 1 )
 
-        # Stop the GUI updater thread
-        self.__gui_thread.stop_thread()
-
-        del self.__ups_handler
+        self.__ups_handler = None
         self.gui_status_message( _("Disconnected from '%s'") % self.__current_ups )
         self.change_status_icon( "on_line", blink=False )
         self.__current_ups = None
@@ -1139,21 +1144,22 @@ class interface :
 # This class updates the main gui with data from connected UPS
 class gui_updater( threading.Thread ) :
 
-    __parent_class = None
-    __stop_thread  = False
-    was_online = True
-    __reconnect_attempted = False
+    class _ReconnectCancelled( Exception ) :
+        pass
 
-    def __init__( self, parent_class ) :
+    was_online = True
+
+    def __init__( self, parent_class, new_client, host ) :
         threading.Thread.__init__( self )
         self.__parent_class = parent_class
-
-    def run( self ) :
-
-        ups    = self.__parent_class._interface__current_ups
+        self.__new_client = new_client
+        self.__host = host
+        self.__ups = parent_class._interface__current_ups
+        self.__handler = parent_class._interface__ups_handler
+        self.__stopped = threading.Event()
 
         # Define a dict containing different UPS status
-        status_mapper = { "LB"     : "<span color=\"#BB0000\"><b>%s</b></span>" % _("Low batteries"),
+        self.__status_mapper = { "LB"     : "<span color=\"#BB0000\"><b>%s</b></span>" % _("Low batteries"),
                           "RB"     : "<span color=\"#FF0000\"><b>%s</b></span>" % _("Replace batteries !"),
                           "ALARM"  : "<span color=\"#FF0000\"><b>%s</b></span>" % _("Active alarms !"),
                           "BYPASS" : "<span color=\"#BB0000\">Bypass</span> <i>%s</i>" % _("(no battery protection)"),
@@ -1165,10 +1171,100 @@ class gui_updater( threading.Thread ) :
                           "BOOST"  : _("Boost <i>(UPS is boosting incoming voltage)</i>")
                         }
 
-        while not self.__stop_thread :
-            try :
-                vars = self.__parent_class._interface__ups_handler.GetUPSVars( ups )
+    def stop_thread( self ) :
+        self.__stopped.set()
+
+    def run( self ) :
+        delay = 2
+        try :
+            while not self.__stopped.is_set() :
+                if self.__handler is None :
+                    self.__stopped.wait( delay )
+                    if self.__stopped.is_set() :
+                        break
+                    self.__handler = self.__attempt_reconnect()
+                    if self.__handler is None :
+                        delay = min( 2 * delay, 30 )
+                        continue
+                    delay = 2
+                else :
+                    try :
+                        ups_vars = self.__handler.GetUPSVars( self.__ups )
+                    except (socket.error, EOFError, PyNUT.PyNUTError) :
+                        self.__handler.disconnect()
+                        self.__handler = None
+                        gobject.idle_add( self.__report_failure, _("Connection lost - attempting to reconnect..."), True )
+                        continue
+                    self.__queue_readings( ups_vars )
+                self.__stopped.wait( 1 )
+        finally :
+            if self.__handler is not None :
+                self.__handler.disconnect()
+
+    def __report_failure( self, message, lost=False ) :
+        if not self.__stopped.is_set() :
+            self.__parent_class.gui_status_message( message )
+            if lost :
+                self.__parent_class._interface__ups_handler = None
+                self.__parent_class.gui_status_notification( _("Connection lost"), "warning.png" )
+
+    def __attempt_reconnect( self ) :
+        # A PyNUT call already in progress may finish after Disconnect.
+        # Do not start the next request on that session.
+        def request( method, *args ) :
+            if self.__stopped.is_set() :
+                raise self._ReconnectCancelled()
+            return method(*args)
+
+        handler = None
+        try :
+            handler = request( self.__new_client )
+            if self.__ups not in request( handler.GetUPSList ) :
+                raise PyNUT.PyNUTError( _("UPS '{0}' not found after reconnection").format(self.__ups) )
+            if not request( handler.CheckUPSAvailable, self.__ups ) :
+                raise PyNUT.PyNUTError( _("UPS '{0}' is still not reachable").format(self.__ups) )
+            commands = request( handler.GetUPSCommands, self.__ups )
+            ups_vars = request( handler.GetUPSVars, self.__ups )
+            rw_vars = request( handler.GetRWVars, self.__ups )
+        except self._ReconnectCancelled :
+            pass
+        except Exception as e :
+            # PyNUT can propagate transport, TLS and protocol parsing errors.
+            gobject.idle_add( self.__report_failure,
+                _("Reconnection failed: {0}").format(str(e)) )
+        else :
+            if not self.__stopped.is_set() :
+                self.__queue_readings( ups_vars, (handler, commands, rw_vars) )
+                return handler
+
+        if handler is not None :
+            handler.disconnect()
+        return None
+
+    def __reconnected( self, status, handler, commands, rw_vars ) :
+        self.__parent_class._interface__ups_handler = handler
+        self.__parent_class._interface__ups_rw_vars = rw_vars
+        self.__parent_class._interface__gui_update_ups_commands( commands, keep_selection=True )
+        self.__parent_class._interface__gui_update_ups_vars_view()
+        self.__parent_class.gui_status_message( _("Reconnected to '{0}' on {1}").format(self.__ups, self.__host) )
+        if "OB" in status :
+            icon = "on_battery.png"
+        elif "OL" in status :
+            icon = "on_line.png"
+        else :
+            icon = "warning.png"
+        self.__parent_class.gui_status_notification( _("Reconnected to UPS"), icon )
+
+    def __queue_readings( self, vars, reconnected=None ) :
+        # Disconnect can run while a read is in flight or its result is queued.
+        # Apply readings and recovery together on the GTK main thread.
+        def display() :
+            if not self.__stopped.is_set() :
                 self.__parent_class._interface__ups_vars = vars
+                status = vars.get( "ups.status", "" )
+                if reconnected is not None :
+                    # Restore the connection even if an optional reading cannot be displayed.
+                    self.__reconnected( status, *reconnected )
 
                 # Text displayed on the status frame
                 text_left   = ""
@@ -1177,13 +1273,13 @@ class gui_updater( threading.Thread ) :
 
                 text_left  += "<b>%s</b>\n" % _("Device status :")
 
-                if ( vars.get("ups.status").find("OL") != -1 ) :
+                if ( status.find("OL") != -1 ) :
                     text_right += "<span color=\"#009000\"><b>%s</b></span>" % _("Online")
                     if not self.was_online :
                         self.__parent_class.change_status_icon( "on_line", blink=False )
                         self.was_online = True
 
-                if ( vars.get("ups.status").find("OB") != -1 ) :
+                if ( status.find("OB") != -1 ) :
                     text_right += "<span color=\"#900000\"><b>%s</b></span>" % _("On batteries")
                     if self.was_online :
                         self.__parent_class.change_status_icon( "on_battery", blink=True )
@@ -1191,17 +1287,17 @@ class gui_updater( threading.Thread ) :
                         self.was_online = False
 
                 # Check for additionnal information
-                for k,v in status_mapper.iteritems() :
-                    if vars.get("ups.status").find(k) != -1 :
+                for k,v in self.__status_mapper.iteritems() :
+                    if status.find(k) != -1 :
                         if ( text_right != "" ) :
                             text_right += " - %s" % v
                         else :
                             text_right += "%s" % v
 
                 # CHRG and DISCHRG cannot be trated with the previous loop ;)
-                if ( vars.get("ups.status").find("DISCHRG") != -1 ) :
+                if ( status.find("DISCHRG") != -1 ) :
                     text_right += " - <i>%s</i>" % _("discharging")
-                elif ( vars.get("ups.status").find("CHRG") != -1 ) :
+                elif ( status.find("CHRG") != -1 ) :
                     text_right += " - <i>%s</i>" % _("charging")
 
                 status_text += text_right
@@ -1245,7 +1341,12 @@ class gui_updater( threading.Thread ) :
                     autonomy = int( float( vars.get( "battery.runtime", 0 ) ) )
 
                     if ( autonomy >= 3600 ) :
-                        info = time.strftime( _("<b>%H hours %M minutes %S seconds</b>"), time.gmtime( autonomy ) )
+                        # The catalogs use strftime fields, but %H should show total elapsed hours.
+                        hours = "%02d" % (autonomy // 3600)
+                        duration_format = _("<b>%H hours %M minutes %S seconds</b>")
+                        # Preserve escaped percent signs in the translated format.
+                        duration_format = "%%".join( part.replace("%H", hours) for part in duration_format.split("%%") )
+                        info = time.strftime( duration_format, time.gmtime( autonomy % 86400 ) )
                     elif ( autonomy > 300 ) :
                         info = time.strftime( _("<b>%M minutes %S seconds</b>"), time.gmtime( autonomy ) )
                     else :
@@ -1258,104 +1359,7 @@ class gui_updater( threading.Thread ) :
                 # Display UPS status as tooltip for tray icon
                 self.__parent_class._interface__widgets["status_icon"].set_tooltip_markup( status_text )
 
-            except (socket.error, EOFError, PyNUT.PyNUTError) as e:
-                # Connection error detected - attempt automatic reconnection
-                if not self.__reconnect_attempted and self.__parent_class._interface__connected:
-                    self.__reconnect_attempted = True
-                    self.__parent_class.gui_status_message( _("Connection lost - attempting to reconnect...") )
-                    self.__parent_class.gui_status_notification( _("Connection lost"), "warning.png" )
-
-                    # Close the socket to avoid "Broken pipe" in subsequent calls if any
-                    if self.__parent_class._interface__ups_handler:
-                        self.__parent_class._interface__ups_handler.disconnect()
-
-                    # Wait for 2 seconds before attempting reconnection
-                    time.sleep( 2 )
-                    self.__attempt_reconnect()
-                else:
-                    self.__parent_class.gui_status_message( _("Error from '{0}' ({1})").format( ups, sys.exc_info()[1] ) )
-                    self.__parent_class.gui_status_notification( _("Error from '{0}'\n{1}").format( ups, sys.exc_info()[1] ), "warning.png" )
-
-            time.sleep( 1 )
-
-    def __attempt_reconnect( self ) :
-        """Attempt to reconnect to the UPS after a connection loss."""
-        if self.__stop_thread:
-            return
-
-        try:
-            # Get connection parameters from the parent class
-            host = self.__parent_class._interface__widgets["ups_host_entry"].get_text()
-            port = int(self.__parent_class._interface__widgets["ups_port_entry"].get_value())
-            login = None
-            password = None
-
-            if self.__parent_class._interface__widgets["ups_authentication_check"].get_active():
-                login = self.__parent_class._interface__widgets["ups_authentication_login"].get_text()
-                password = self.__parent_class._interface__widgets["ups_authentication_password"].get_text()
-
-            # Teardown old connection handler properly
-            old_handler = self.__parent_class._interface__ups_handler
-            if old_handler is not None:
-                old_handler.disconnect()
-                del old_handler
-
-            # Create a new connection handler
-            ac = PyNUT.AuthConf.getAuthConf(host=host, port=port, user=login)
-            if ac:
-                ac = ac.clone()
-                if self.__parent_class._interface__widgets["ups_authentication_check"].get_active() :
-                    # If the user entered something, honor that.
-                    # Otherwise, re-use what we suggested.
-                    ac.user = login
-                    ac.password = password
-                else:
-                    ac.user = None
-                    ac.password = None
-
-                ups_handler = PyNUT.PyNUTClient.from_authconf(ac)
-            else:
-                ups_handler = PyNUT.PyNUTClient(host=host, port=port, login=login, password=password)
-
-            # Verify the UPS is available
-            ups = self.__parent_class._interface__current_ups
-            srv_upses = ups_handler.GetUPSList()
-
-            if ups not in srv_upses:
-                self.__parent_class.gui_status_message( _("UPS '{0}' not found after reconnection").format(ups) )
-                self.__reconnect_attempted = False
-                return
-
-            if not ups_handler.CheckUPSAvailable(ups):
-                self.__parent_class.gui_status_message( _("UPS '{0}' is still not reachable").format(ups) )
-                self.__reconnect_attempted = False
-                return
-
-            # Connection successful - update the parent class
-            self.__parent_class._interface__ups_handler = ups_handler
-            self.__parent_class._interface__connected = True
-            self.__reconnect_attempted = False
-
-            # Refresh UPS data
-            commands = ups_handler.GetUPSCommands(ups)
-            self.__parent_class._interface__ups_commands = list(commands.keys())
-            self.__parent_class._interface__ups_commands.sort()
-
-            self.__parent_class._interface__ups_vars = ups_handler.GetUPSVars(ups)
-            self.__parent_class._interface__ups_rw_vars = ups_handler.GetRWVars(ups)
-
-            # Update the GUI (must be done on the main thread in GTK)
-            gobject.idle_add( self.__parent_class._interface__gui_update_ups_vars_view )
-            gobject.idle_add( self.__parent_class.change_status_icon, "on_line", False )
-            self.__parent_class.gui_status_message( _("Reconnected to '{0}' on {1}").format(ups, host) )
-            self.__parent_class.gui_status_notification( _("Reconnected to UPS"), "on_line.png" )
-
-        except (socket.error, EOFError, PyNUT.PyNUTError) as e:
-            self.__parent_class.gui_status_message( _("Reconnection failed: {0}").format(str(e)) )
-            self.__reconnect_attempted = False
-
-    def stop_thread( self ) :
-        self.__stop_thread = True
+        gobject.idle_add( display )
 
 
 #-----------------------------------------------------------------------

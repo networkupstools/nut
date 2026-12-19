@@ -252,8 +252,8 @@ bestfcom_SOURCES = bestfcom.c
 bestfortress_SOURCES = bestfortress.c
 bestuferrups_SOURCES = bestuferrups.c
 bestups_SOURCES = bestups.c
-ragtech_SOURCES = ragtech.c
-ragtech_LDADD = $(LDADD_DRIVERS_SERIAL)
+ragtech_SOURCES = ragtech.c ragtech_speed.c
+ragtech_LDADD = $(LDADD_DRIVERS_SERIAL) -lm
 blazer_ser_SOURCES = blazer.c blazer_ser.c
 blazer_ser_LDADD = $(LDADD_DRIVERS_SERIAL) -lm
 etapro_SOURCES = etapro.c
@@ -352,7 +352,7 @@ if HAVE_WINDOWS
 WINHID_IMPL = libwinhid.c
 endif HAVE_WINDOWS
 USBHID_UPS_SUBDRIVERS = apc-hid.c arduino-hid.c belkin-hid.c cps-hid.c explore-hid.c \
- liebert-hid.c mge-hid.c powercom-hid.c tripplite-hid.c idowell-hid.c microdowell-hid.c \
+ liebert-hid.c mge-hid.c powercom-hid.c tripplite-hid.c ugreen-hid.c idowell-hid.c microdowell-hid.c \
  openups-hid.c powervar-hid.c delta_ups-hid.c ecoflow-hid.c ever-hid.c \
  legrand-hid.c salicru-hid.c vertiv-hid.c
 usbhid_ups_SOURCES = usbhid-ups.c libhid.c hidparser.c $(USBHID_UPS_SUBDRIVERS)
@@ -540,7 +540,7 @@ NUTDRV_QX_SUBDRIVERS =	\
  nutdrv_qx_innovatae.c	\
  nutdrv_qx_masterguard.c	\
  nutdrv_qx_mecer.c nutdrv_qx_megatec.c nutdrv_qx_megatec-old.c	\
- nutdrv_qx_mustek.c nutdrv_qx_omron.c nutdrv_qx_q1.c nutdrv_qx_q2.c nutdrv_qx_q6.c	\
+ nutdrv_qx_mustek.c nutdrv_qx_omron.c nutdrv_qx_ebkpro.c nutdrv_qx_q1.c nutdrv_qx_q2.c nutdrv_qx_q6.c	\
  nutdrv_qx_santak.c	\
  nutdrv_qx_voltronic.c common_voltronic-crc.c	\
  nutdrv_qx_voltronic-axpert.c nutdrv_qx_voltronic-qs.c nutdrv_qx_voltronic-qs-hex.c	\
@@ -561,14 +561,14 @@ dist_noinst_HEADERS = \
  hidparser.h hidtypes.h ietf-mib.h libhid.h libshut.h nut_libusb.h libwinhid.h liebert-hid.h	\
  main.h mge-hid.h mge-mib.h mge-utalk.h		\
  mge-xml.h microdowell.h microsol-apc.h microsol-common.h netvision-mib.h netxml-ups.h nut-ipmi.h oneac.h		\
- powercom.h powerpanel.h powerp-bin.h powerp-txt.h powervar_cx.h raritan-pdu-mib.h	\
- safenet.h serial.h sms_ser.h snmp-ups.h solis.h tripplite.h tripplite-hid.h 			\
+ powercom.h powerpanel.h powerp-bin.h powerp-txt.h powervar_cx.h ragtech_speed.h raritan-pdu-mib.h	\
+ safenet.h serial.h sms_ser.h snmp-ups.h solis.h tripplite.h tripplite-hid.h ugreen-hid.h 			\
  upshandler.h usb-common.h usbhid-ups.h powercom-hid.h compaq-mib.h idowell-hid.h microdowell-hid.h \
  apc_common.h apcmicrolink-maps.h apcmicrolink.h apcmicrolink-usb.h apcsmart.h apcsmart_tabs.h apcsmart-old.h apcupsd-ups.h cyberpower-mib.h riello.h openups-hid.h \
  delta_ups-mib.h nutdrv_qx.h nutdrv_qx_bestups.h nutdrv_qx_blazer-common.h	\
  nutdrv_qx_gtec.h nutdrv_qx_innovart31.h nutdrv_qx_innovart33.h nutdrv_qx_innovatae.h	\
  nutdrv_qx_masterguard.h nutdrv_qx_mecer.h nutdrv_qx_ablerex.h	\
- nutdrv_qx_megatec.h nutdrv_qx_megatec-old.h nutdrv_qx_mustek.h nutdrv_qx_omron.h nutdrv_qx_q1.h nutdrv_qx_q2.h nutdrv_qx_q6.h nutdrv_qx_hunnox.h	\
+ nutdrv_qx_megatec.h nutdrv_qx_megatec-old.h nutdrv_qx_mustek.h nutdrv_qx_omron.h nutdrv_qx_q1.h nutdrv_qx_ebkpro.h nutdrv_qx_q2.h nutdrv_qx_q6.h nutdrv_qx_hunnox.h	\
  nutdrv_qx_santak.h	\
  nutdrv_qx.h common_voltronic-crc.h nutdrv_qx_voltronic.h	\
  nutdrv_qx_voltronic-axpert.h nutdrv_qx_voltronic-qs.h nutdrv_qx_voltronic-qs-hex.h \

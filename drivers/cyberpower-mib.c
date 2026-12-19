@@ -24,8 +24,10 @@
 
 #include "cyberpower-mib.h"
 
-#define CYBERPOWER_MIB_VERSION		"0.56"
+#define CYBERPOWER_MIB_VERSION		"0.57"
 #define CYBERPOWER_OID_MODEL_NAME	".1.3.6.1.4.1.3808.1.1.1.1.1.1.0"
+
+#define CYBERPOWER_OID_UPS_OFF		".1.3.6.1.4.1.3808.1.1.1.6.2.1.0"
 
 /* CPS-MIB::ups */
 #define CYBERPOWER_SYSOID			".1.3.6.1.4.1.3808.1.1.1"
@@ -197,11 +199,11 @@ static snmp_info_t cyberpower_mib[] = {
 		SU_FLAG_OK | SU_TYPE_TIME, NULL),
 	/* instant commands. */
 	/* upsAdvanceControlUpsOff */
-	snmp_info_default("load.off", 0, 1, ".1.3.6.1.4.1.3808.1.1.1.6.2.1.0", "2", SU_TYPE_CMD | SU_FLAG_OK, NULL),
+	snmp_info_default("load.off", 0, 1, CYBERPOWER_OID_UPS_OFF, "2", SU_TYPE_CMD | SU_FLAG_OK, NULL),
 	/* upsAdvanceControlTurnOnUPS */
 	snmp_info_default("load.on", 0, 1, ".1.3.6.1.4.1.3808.1.1.1.6.2.6.0", "2", SU_TYPE_CMD | SU_FLAG_OK, NULL),
 	/* upsAdvanceControlUpsOff */
-	snmp_info_default("shutdown.stayoff", 0, 1, ".1.3.6.1.4.1.3808.1.1.1.6.2.6.0", "3", SU_TYPE_CMD | SU_FLAG_OK, NULL),
+	snmp_info_default("shutdown.stayoff", 0, 1, CYBERPOWER_OID_UPS_OFF, "3", SU_TYPE_CMD | SU_FLAG_OK, NULL),
 #if 0
 	/* upsBaseControlConserveBattery - note that this command
 	 * is not suitable here because it puts ups to sleep only
