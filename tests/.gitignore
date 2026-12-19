@@ -93,3 +93,10 @@
 /upssched-list-timers-test
 /upssched-list-timers-test.log
 /upssched-list-timers-test.trs
+
+/powerpanel-parser-test
+/powerpanel-parser-test.log
+/powerpanel-parser-test.trs
+/powerpanel-usb-test
+/powerpanel-usb-test.log
+/powerpanel-usb-test.trs
