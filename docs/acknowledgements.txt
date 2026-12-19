@@ -142,6 +142,10 @@ has added support for SNR-UPS-LID-XXXX models as usb-hid UPS.
 the ablerex subdriver for blazer_usb, handling Ablerex MP, ARES Plus, MSII
 MSIII, GRs and GRs Plus models.
 
+* EB Elettronica officially authorized and contributed the development
+  and hardware testing of EBK PRO 1-3K support for the NUT `nutdrv_qx`
+  driver, including RS232 and MEC0003 USB communication. [PR #3911]
+
 Appliances manufacturers
 ~~~~~~~~~~~~~~~~~~~~~~~~
 

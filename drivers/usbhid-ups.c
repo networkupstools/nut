@@ -29,7 +29,7 @@
  */
 
 #define DRIVER_NAME	"Generic HID driver"
-#define DRIVER_VERSION	"0.75"
+#define DRIVER_VERSION	"0.76"
 
 #define HU_VAR_WAITBEFORERECONNECT "waitbeforereconnect"
 
@@ -1001,6 +1001,28 @@ static void set_request_min_gap_default(subdriver_t *sd, HIDDevice_t *arghd)
 	}
 }
 
+/* Likewise for usb_interrupt_min_gap_us */
+static void set_interrupt_min_gap_default(subdriver_t *sd, HIDDevice_t *arghd)
+{
+	static long	logged = 0;
+	long	usec = 0;
+
+	if (sd && sd->aux && sd->aux->interrupt_min_gap_default) {
+		usec = sd->aux->interrupt_min_gap_default(arghd);
+	}
+
+	usec = nut_usb_set_interrupt_min_gap_default(usec);
+	if (usec > 0) {
+		dstate_setinfo("driver.parameter.usb_interrupt_min_gap_us", "%ld", usec);
+		if (usec != logged) {
+			upslogx(LOG_INFO, "Using usb_interrupt_min_gap_us = %ld (subdriver default)", usec);
+			logged = usec;
+		}
+	} else if (usec == 0) {
+		dstate_delinfo("driver.parameter.usb_interrupt_min_gap_us");
+	}
+}
+
 static int match_function_subdriver(HIDDevice_t *d, void *privdata) {
 	int	i;
 	subdriver_t	*sd;
@@ -1009,6 +1031,7 @@ static int match_function_subdriver(HIDDevice_t *d, void *privdata) {
 	if ((sd = match_function_subdriver_name(1))) {
 		/* This driver can handle this device. Guessing so... */
 		set_request_min_gap_default(sd, d);
+		set_interrupt_min_gap_default(sd, d);
 		return 1;
 	}
 
@@ -1017,6 +1040,7 @@ static int match_function_subdriver(HIDDevice_t *d, void *privdata) {
 	for (i=0; subdriver_list[i] != NULL; i++) {
 		if (subdriver_list[i]->claim(d)) {
 			set_request_min_gap_default(subdriver_list[i], d);
+			set_interrupt_min_gap_default(subdriver_list[i], d);
 			return 1;
 		}
 	}
@@ -2221,6 +2245,7 @@ static int callback(
 	upslogx(LOG_INFO, "Using subdriver: %s", subdriver->name);
 #if !((defined SHUT_MODE) && SHUT_MODE)
 	set_request_min_gap_default(subdriver, hd);
+	set_interrupt_min_gap_default(subdriver, hd);
 #endif	/* !SHUT_MODE => USB */
 
 	if (subdriver->fix_report_desc(arghd, pDesc)) {
