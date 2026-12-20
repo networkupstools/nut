@@ -225,7 +225,7 @@ ecoflow-cdc-protocol.c: $(top_srcdir)/drivers/ecoflow-cdc-protocol.c
 	test -s '$@' || ln -s -f "$(top_srcdir)/drivers/ecoflow-cdc-protocol.c" '$@'
 
 if WITH_USB
-TESTS += getvaluetest getexponenttest-belkin-hid fixreportdesctest-tripplite-hid
+TESTS += getvaluetest getexponenttest-belkin-hid fixreportdesctest-tripplite-hid shutdowndelaytest-apc-hid
 
 # We only need to call a few methods, not use the whole source - so
 # not linking it as a getvaluetest_SOURCE file (has too many deps):
@@ -243,6 +243,11 @@ fixreportdesctest-tripplite-hid.c: $(top_srcdir)/drivers/tripplite-hid.c
 fixreportdesctest_tripplite_hid_SOURCES = fixreportdesctest-tripplite-hid.c
 fixreportdesctest_tripplite_hid_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS)
 fixreportdesctest_tripplite_hid_LDADD = $(NUT_LIBCOMMON) -lm libdriverstubusb.la
+
+shutdowndelaytest-apc-hid.c: $(top_srcdir)/drivers/apc-hid.c
+shutdowndelaytest_apc_hid_SOURCES = shutdowndelaytest-apc-hid.c
+shutdowndelaytest_apc_hid_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS)
+shutdowndelaytest_apc_hid_LDADD = $(NUT_LIBCOMMON)
 
 getvaluetest_SOURCES = getvaluetest.c
 nodist_getvaluetest_SOURCES = hidparser.c

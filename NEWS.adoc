@@ -937,6 +937,20 @@ https://github.com/networkupstools/nut/milestone/13
       a fixed ~2 minute grace, the command is executed only while on battery,
       and output returns when wall power is present, even if AC came back
       during the grace period. [issue #2683, PR #3566]
+    * `apc-hid` subdriver and `usbhid-ups`: mapped `shutdown.return` to
+      `UPS.APCGeneralCollection.APCDelayBeforeShutdown` and `shutdown.stayoff`
+      to `UPS.PowerSummary.DelayBeforeShutdown` (both honoring an explicit
+      delay argument, `ups.delay.shutdown`, `offdelay`, or `DEFAULT_OFFDELAY`)
+      for APC Back-UPS HID units that lack `DelayBeforeStartup` (such as
+      Back-UPS ES 600M1, ES 850G2, and XS 1500M). On these units `usbhid-ups`
+      previously skipped the composite `load.off.delay` + `load.on.delay`
+      shutdown paths and fell back to `shutdown.reboot`, which does not keep
+      the load off until mains power returns; composite `shutdown.return` and
+      `shutdown.stayoff` still take precedence on devices that expose
+      `DelayBeforeStartup` (e.g. Smart-UPS models). Also updated
+      `shutdown.stop` in `usbhid-ups` to clear all matching shutdown paths, and
+      added an `apc_updateinfo()` hook to surface an active
+      `APCDelayBeforeShutdown` countdown in `ups.timer.shutdown`. [PR #3961]
     * `idowell-hid` subdriver now also supports GoldenMate 1000VA/800W LiFePO4
       battery packs (`0x06da:0xffff`), which carry the same `-BMS-` firmware and
       HID descriptor as the existing `0x075d:0x0300` device. The shared
