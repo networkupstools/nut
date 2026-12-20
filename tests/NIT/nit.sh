@@ -3095,10 +3095,10 @@ generatecfg_ups_trivial() {
     fi
 
     if [ x"${TWEAK_RUN_AS_USER}" != x ] ; then
-        echo "user ${TWEAK_RUN_AS_USER}" >> "$NUT_CONFPATH/ups.conf"
+        echo "user = ${TWEAK_RUN_AS_USER}" >> "$NUT_CONFPATH/ups.conf"
     fi
     if [ x"${TWEAK_RUN_AS_GROUP}" != x ] ; then
-        echo "group ${TWEAK_RUN_AS_GROUP}" >> "$NUT_CONFPATH/ups.conf"
+        echo "group = ${TWEAK_RUN_AS_GROUP}" >> "$NUT_CONFPATH/ups.conf"
     fi
 }
 
@@ -3951,7 +3951,7 @@ testcase_sandbox_driver_reload() {
     || die "[testcase_sandbox_driver_reload] upsc failed ($CMDRES): $CMDOUT $CMDERR"
     MODE_BEFORE="$CMDOUT"
 
-    runcmd dummy-ups -a dummy -c reload-or-error || true
+    runcmd dummy-ups -a dummy ${ARG_USER} -c reload-or-error || true
     if [ "$CMDRES" != 0 ] ; then
         RELOAD_ERRORS="${RELOAD_ERRORS} unchanged-config-reload-failed:$CMDRES"
     fi
@@ -3965,7 +3965,7 @@ testcase_sandbox_driver_reload() {
         die "[testcase_sandbox_driver_reload] Did not find the '#mode = dummy-loop' line to edit in ups.conf"
     fi
 
-    runcmd dummy-ups -a dummy -c reload-or-error || true
+    runcmd dummy-ups -a dummy ${ARG_USER} -c reload-or-error || true
     if [ "$CMDRES" = 0 ] ; then
         RELOAD_ERRORS="${RELOAD_ERRORS} added-setting-reload-succeeded"
     fi
@@ -3978,7 +3978,7 @@ testcase_sandbox_driver_reload() {
 
     mv -f "$UPSCONF_ORIG" "$NUT_CONFPATH/ups.conf" \
     || die "[testcase_sandbox_driver_reload] Failed to restore ups.conf"
-    runcmd dummy-ups -a dummy -c reload-or-error || true
+    runcmd dummy-ups -a dummy ${ARG_USER} -c reload-or-error || true
     if [ "$CMDRES" != 0 ] ; then
         RELOAD_ERRORS="${RELOAD_ERRORS} restored-config-reload-failed:$CMDRES"
     fi
@@ -4050,7 +4050,7 @@ testcase_sandbox_upsc_query_timer() {
     if [ -n "${NUT_DEBUG_LEVEL_UPSLOG-}" ]; then
         NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_UPSLOG}"
     fi
-    execcmd upslog -F -i 1 -d 30 -m "dummy@localhost:${NUT_PORT},${NUT_STATEPATH}/upslog-dummy.log" &
+    execcmd upslog -F ${ARG_USER} -i 1 -d 30 -m "dummy@localhost:${NUT_PORT},${NUT_STATEPATH}/upslog-dummy.log" &
     PID_UPSLOG="$!"
     NUT_DEBUG_LEVEL="${NUT_DEBUG_LEVEL_ORIG}"
 
@@ -4058,7 +4058,7 @@ testcase_sandbox_upsc_query_timer() {
     if [ "$UPSLOG_SWARM_COUNT" -gt 0 ] ; then
         log_info "Starting a swarm of ${UPSLOG_SWARM_COUNT} clients"
         for N in `seq 1 $UPSLOG_SWARM_COUNT` ; do
-            execcmd upslog -F -i 1 -N -m "*@localhost:${NUT_PORT},${NUT_STATEPATH}/upslog-dummy-$N.log" &
+            execcmd upslog -F ${ARG_USER} -i 1 -N -m "*@localhost:${NUT_PORT},${NUT_STATEPATH}/upslog-dummy-$N.log" &
             PIDS_UPSLOG_SWARM="$PIDS_UPSLOG_SWARM $!"
             log_debug "Tried to start upslog as PID $!"
         done
