@@ -1064,12 +1064,82 @@ static HIDDeviceMatcher_t subdriver_matcher_struct = {
 /* ---------------------------------------------
  * driver functions implementations
  * --------------------------------------------- */
+/* execute one matched instant command table entry */
+static int instcmd_item(const char *cmdname, const char *extradata, hid_info_t *hidups_item)
+{
+	const char	*val;
+	double		value;
+
+	upsdebugx(3, "%s: using Path '%s'",
+		__func__,
+		(hidups_item->hidpath ? hidups_item->hidpath : "[NULL]")
+	);
+
+	/* Check if the item is an instant command */
+	if (!(hidups_item->hidflags & HU_TYPE_CMD)) {
+		upsdebugx(2, "instcmd: %s is not an instant command", cmdname);
+		return STAT_INSTCMD_INVALID;
+	}
+
+	/* If extradata is empty, use the default value from the HID-to-NUT table */
+	val = extradata ? extradata : hidups_item->dfl;
+	if (!val && hidups_item->hidflags & HU_FLAG_PARAM_REQUIRED) {
+		upsdebugx(2, "instcmd: %s requires an explicit or default parameter", cmdname);
+		return STAT_INSTCMD_CONVERSION_FAILED;
+	}
+
+	/* Lookup the new value if needed */
+	if (hidups_item->hid2info != NULL) {
+		/* item->nuf() is expected to handle NULL if it must */
+		value = hu_find_valinfo(hidups_item->hid2info, val);
+		if (d_equal(value, -1) && errno == EINVAL) {
+			upsdebugx(2, "instcmd: %s does not support parameter %s",
+				cmdname, NUT_STRARG(val));
+			return STAT_INSTCMD_CONVERSION_FAILED;
+		}
+	} else {
+		if (!val) {
+			/* If we end up with atol(NULL) below, it should return
+			 * 0 on error anyway (on platforms where it would not
+			 * crash instead due to the NULL), so we make it portably
+			 * explicit here.
+			 */
+			/* FIXME: Look up data points (maybe via override.* or
+			 * default.* settings) for delay/etc. when handling
+			 * commands like shutdown.* or load.* ?
+			 */
+			upsdebugx(4, "instcmd: %s got no explicit nor default parameter, "
+				"but does not require one: falling back to 0", cmdname);
+			value = 0;
+		} else {
+			value = atol(val);
+		}
+	}
+
+	/* Actual variable setting (as far as firmware is concerned) */
+	{	/* scoping + workaround for "error: the address of `argtmp` will always evaluate as `true`" */
+		char	argtmp[LARGEBUF], *s = NULL;
+		if (snprintf(argtmp, sizeof(argtmp), "%s (%f)",
+			NUT_STRARG(extradata), value) > 0)
+			s = argtmp;
+		upslog_INSTCMD_POWERSTATE_CHECKED(cmdname, s);
+	}
+	if (HIDSetDataValue(udev, hidups_item->hiddata, value) == 1) {
+		upsdebugx(3, "instcmd: SUCCEED");
+		/* Set the status so that SEMI_STATIC vars are polled */
+		data_has_changed = TRUE;
+		return STAT_INSTCMD_HANDLED;
+	}
+
+	/* upsdebugx(3, "instcmd: FAILED"); / * FIXME: return HANDLED but FAILED, not UNKNOWN! */
+	upslog_INSTCMD_FAILED(cmdname, extradata);
+	return STAT_INSTCMD_FAILED;
+}
+
 /* process instant command and take action. */
 int instcmd(const char *cmdname, const char *extradata)
 {
 	hid_info_t	*hidups_item;
-	const char	*val;
-	double		value;
 
 	if (!strcasecmp(cmdname, "beeper.off")) {
 		/* compatibility mode for old command */
@@ -1165,70 +1235,7 @@ int instcmd(const char *cmdname, const char *extradata)
 		return STAT_INSTCMD_INVALID;
 	}
 
-	upsdebugx(3, "%s: using Path '%s'",
-		__func__,
-		(hidups_item->hidpath ? hidups_item->hidpath : "[NULL]")
-	);
-
-	/* Check if the item is an instant command */
-	if (!(hidups_item->hidflags & HU_TYPE_CMD)) {
-		upsdebugx(2, "instcmd: %s is not an instant command", cmdname);
-		return STAT_INSTCMD_INVALID;
-	}
-
-	/* If extradata is empty, use the default value from the HID-to-NUT table */
-	val = extradata ? extradata : hidups_item->dfl;
-	if (!val && hidups_item->hidflags & HU_FLAG_PARAM_REQUIRED) {
-		upsdebugx(2, "instcmd: %s requires an explicit or default parameter", cmdname);
-		return STAT_INSTCMD_CONVERSION_FAILED;
-	}
-
-	/* Lookup the new value if needed */
-	if (hidups_item->hid2info != NULL) {
-		/* item->nuf() is expected to handle NULL if it must */
-		value = hu_find_valinfo(hidups_item->hid2info, val);
-		if (d_equal(value, -1) && errno == EINVAL) {
-			upsdebugx(2, "instcmd: %s does not support parameter %s",
-				cmdname, NUT_STRARG(val));
-			return STAT_INSTCMD_CONVERSION_FAILED;
-		}
-	} else {
-		if (!val) {
-			/* If we end up with atol(NULL) below, it should return
-			 * 0 on error anyway (on platforms where it would not
-			 * crash instead due to the NULL), so we make it portably
-			 * explicit here.
-			 */
-			/* FIXME: Look up data points (maybe via override.* or
-			 * default.* settings) for delay/etc. when handling
-			 * commands like shutdown.* or load.* ?
-			 */
-			upsdebugx(4, "instcmd: %s got no explicit nor default parameter, "
-				"but does not require one: falling back to 0", cmdname);
-			value = 0;
-		} else {
-			value = atol(val);
-		}
-	}
-
-	/* Actual variable setting (as far as firmware is concerned) */
-	{	/* scoping + workaround for "error: the address of `argtmp` will always evaluate as `true`" */
-		char	argtmp[LARGEBUF], *s = NULL;
-		if (snprintf(argtmp, sizeof(argtmp), "%s (%f)",
-			NUT_STRARG(extradata), value) > 0)
-			s = argtmp;
-		upslog_INSTCMD_POWERSTATE_CHECKED(cmdname, s);
-	}
-	if (HIDSetDataValue(udev, hidups_item->hiddata, value) == 1) {
-		upsdebugx(3, "instcmd: SUCCEED");
-		/* Set the status so that SEMI_STATIC vars are polled */
-		data_has_changed = TRUE;
-		return STAT_INSTCMD_HANDLED;
-	}
-
-	/* upsdebugx(3, "instcmd: FAILED"); / * FIXME: return HANDLED but FAILED, not UNKNOWN! */
-	upslog_INSTCMD_FAILED(cmdname, extradata);
-	return STAT_INSTCMD_FAILED;
+	return instcmd_item(cmdname, extradata, hidups_item);
 }
 
 /* set r/w variable to a value. */
