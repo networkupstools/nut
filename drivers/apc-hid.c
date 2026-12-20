@@ -32,10 +32,13 @@
 #include "apc-hid.h"
 #include "usb-common.h"
 
-#define APC_HID_VERSION "APC HID 0.103"
+#define APC_HID_VERSION "APC HID 0.104"
 
 /* APC */
 #define APC_VENDORID	0x051d
+
+/* Back-UPS ES/XS auto-return shutdown delay path */
+#define APC_SHUTDOWN_PATH	"UPS.APCGeneralCollection.APCDelayBeforeShutdown"
 
 /* See apc_interrupt_min_gap_default() */
 #define APC_BX_INTERRUPT_MIN_GAP_US	1000L
@@ -203,6 +206,38 @@ static info_lkp_t apc_sensitivity_info[] = {
 	{ 0, "low", NULL, NULL },
 	{ 1, "medium", NULL, NULL },
 	{ 2, "high", NULL, NULL },
+	{ 0, NULL, NULL, NULL }
+};
+
+/* Resolve shutdown delay for single-usage shutdown.return / shutdown.stayoff:
+ * 1) explicit command argument, 2) ups.delay.shutdown, 3) offdelay, 4) default */
+static double apc_shutdown_delay_nuf(const char *value)
+{
+	const char	*s = value;
+	long		l;
+
+	if (!s || !*s) {
+		s = dstate_getinfo("ups.delay.shutdown");
+	}
+	if (!s || !*s) {
+		s = getval(HU_VAR_OFFDELAY);
+	}
+	if (!s || !*s) {
+		s = DEFAULT_OFFDELAY;
+	}
+
+	if (!str_to_long(s, &l, 10) || l < 0 || l > INT_MAX) {
+		upsdebugx(2, "%s: invalid shutdown delay '%s'",
+			__func__, NUT_STRARG(s));
+		errno = EINVAL;
+		return -1;
+	}
+
+	return (double)l;
+}
+
+static info_lkp_t apc_shutdown_delay_info[] = {
+	{ 0, NULL, NULL, apc_shutdown_delay_nuf },
 	{ 0, NULL, NULL, NULL }
 };
 
@@ -460,6 +495,11 @@ static hid_info_t apc_hid2nut[] = {
 	{ "load.on.delay", 0, 0, "UPS.APCGeneralCollection.APCDelayBeforeStartup", NULL, DEFAULT_ONDELAY, HU_TYPE_CMD, NULL },
 	{ "shutdown.stop", 0, 0, "UPS.APCGeneralCollection.APCDelayBeforeShutdown", NULL, "-1", HU_TYPE_CMD, NULL },
 	{ "shutdown.reboot", 0, 0, "UPS.APCGeneralCollection.APCDelayBeforeReboot", NULL, "10", HU_TYPE_CMD, NULL },
+	/* Back-UPS ES/XS models without DelayBeforeStartup (e.g. BE600M1,
+	 * ES 850G2, XS 1500M): APCDelayBeforeShutdown accepts a delay in
+	 * seconds and returns output when AC is restored, whereas
+	 * PowerSummary.DelayBeforeShutdown stays off. */
+	{ "shutdown.return", 0, 0, APC_SHUTDOWN_PATH, NULL, NULL, HU_TYPE_CMD, apc_shutdown_delay_info },
 	/* used by APC Back-UPS BX series (e.g. BX750MI), where this usage is the
 	 * only shutdown-capable one: value "1" is what APC PowerChute writes
 	 * (fixed ~2 min grace, executed only while on battery, output returns
@@ -469,6 +509,7 @@ static hid_info_t apc_hid2nut[] = {
 	{ "shutdown.return", 0, 0, "UPS.APCGeneralCollection.APCDelayBeforeReboot", NULL, "1", HU_TYPE_CMD, NULL },
 	/* used by APC BackUPS CS */
 	{ "shutdown.return", 0, 0, "UPS.Output.APCDelayBeforeReboot", NULL, "1", HU_TYPE_CMD, NULL },
+	{ "shutdown.stayoff", 0, 0, "UPS.PowerSummary.DelayBeforeShutdown", NULL, NULL, HU_TYPE_CMD, apc_shutdown_delay_info },
 
 	{ "beeper.on", 0, 0, "UPS.PowerSummary.AudibleAlarmControl", NULL, "2", HU_TYPE_CMD, NULL },
 	{ "beeper.off", 0, 0, "UPS.PowerSummary.AudibleAlarmControl", NULL, "3", HU_TYPE_CMD, NULL },
@@ -528,11 +569,53 @@ static long apc_interrupt_min_gap_default(HIDDevice_t *hd)
 	return 0;
 }
 
+/* Surface an active APCDelayBeforeShutdown countdown in ups.timer.shutdown
+ * when ups.timer.shutdown is bound to PowerSummary/Output.DelayBeforeShutdown. */
+static void apc_updateinfo(void)
+{
+	hid_info_t	*item;
+	HIDData_t	*apc_data;
+	double		val;
+
+	for (item = apc_hid2nut; item->info_type != NULL; item++) {
+		if (strcasecmp(item->info_type, "ups.timer.shutdown"))
+			continue;
+		if (item->hiddata != NULL) {
+			if (item->hidpath != NULL
+			 && !strcasecmp(item->hidpath, APC_SHUTDOWN_PATH)
+			) {
+				/* already polled by hid_ups_walk */
+				return;
+			}
+			break;
+		}
+	}
+
+	apc_data = HIDGetItemData(APC_SHUTDOWN_PATH, apc_utab);
+	if (apc_data == NULL) {
+		return;
+	}
+
+	if (HIDGetDataValue(udev, apc_data, &val, poll_interval) != 1) {
+		return;
+	}
+
+	/* -1 means inactive; publish if active and sooner than any other timer */
+	if (val >= 0) {
+		const char	*cur = dstate_getinfo("ups.timer.shutdown");
+		long		cur_val = -1;
+
+		if (!cur || !str_to_long(cur, &cur_val, 10) || cur_val < 0 || val < (double)cur_val) {
+			dstate_setinfo("ups.timer.shutdown", "%.0f", val);
+		}
+	}
+}
+
 static subdriver_aux_t apc_aux = {
 	NULL,	/* makevartable */
 	NULL,	/* initups */
 	NULL,	/* initinfo */
-	NULL,	/* updateinfo */
+	apc_updateinfo,
 	NULL,	/* cleanup */
 	NULL,	/* request_min_gap_default */
 	apc_interrupt_min_gap_default,
