@@ -1210,6 +1210,32 @@ int instcmd(const char *cmdname, const char *extradata)
 		}
 	}
 
+	/* A UPS can expose separate shutdown timers (e.g. APC stay-off
+	 * DelayBeforeShutdown and auto-return APCDelayBeforeShutdown);
+	 * apply shutdown.stop to every matching HID path so it cancels all. */
+	if (!strcasecmp(cmdname, "shutdown.stop")) {
+		int		matched = 0;
+		int		ret = STAT_INSTCMD_HANDLED;
+		hid_info_t	*item;
+
+		for (item = subdriver->hid2nut; item->info_type != NULL; item++) {
+			int	item_ret;
+
+			if (item->hiddata == NULL || strcasecmp(item->info_type, cmdname))
+				continue;
+
+			matched++;
+			item_ret = instcmd_item(cmdname, extradata, item);
+			if (item_ret != STAT_INSTCMD_HANDLED && ret == STAT_INSTCMD_HANDLED) {
+				ret = item_ret;
+			}
+		}
+
+		if (matched > 0) {
+			return ret;
+		}
+	}
+
 	/* Retrieve and check netvar & item_path */
 	hidups_item = find_nut_info(cmdname);
 
