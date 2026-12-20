@@ -1546,6 +1546,7 @@ endif !DOC_INSTALL_SELECTED_MANS_PROGS_BUILT
 SRC_MODBUS_PAGES = \
 	phoenixcontact_modbus.txt \
 	generic_modbus.txt \
+	ebkpro_modbus.txt \
 	huawei-ups2000.txt \
 	socomec_jbus.txt   \
 	must_ep2000pro.txt   \
@@ -1555,6 +1556,7 @@ SRC_MODBUS_PAGES = \
 INST_MAN_MODBUS_PAGES = \
 	phoenixcontact_modbus.$(MAN_SECTION_CMD_SYS) \
 	generic_modbus.$(MAN_SECTION_CMD_SYS) \
+	ebkpro_modbus.$(MAN_SECTION_CMD_SYS) \
 	huawei-ups2000.$(MAN_SECTION_CMD_SYS) \
 	socomec_jbus.$(MAN_SECTION_CMD_SYS)   \
 	must_ep2000pro.$(MAN_SECTION_CMD_SYS)   \
@@ -1576,6 +1578,7 @@ endif ! SOME_DRIVERS
 INST_HTML_MODBUS_MANS = \
 	phoenixcontact_modbus.html \
 	generic_modbus.html \
+	ebkpro_modbus.html \
 	huawei-ups2000.html \
 	socomec_jbus.html   \
 	must_ep2000pro.html   \

@@ -145,6 +145,8 @@ MSIII, GRs and GRs Plus models.
 * EB Elettronica officially authorized and contributed the development
   and hardware testing of EBK PRO 1-3K support for the NUT `nutdrv_qx`
   driver, including RS232 and MEC0003 USB communication. [PR #3911]
+  Also contributed the `ebkpro_modbus` driver and hardware validation
+  for EBK PRO 4-20 kVA UPSes using Modbus RTU over RS232 and USB serial.
 
 Appliances manufacturers
 ~~~~~~~~~~~~~~~~~~~~~~~~

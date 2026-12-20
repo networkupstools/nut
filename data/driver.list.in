@@ -393,6 +393,8 @@
 
 "EB Elettronica"	"ups"	"2"	"EBK PRO 1-3K"	"RS232"	"nutdrv_qx protocol=ebkpro"
 "EB Elettronica"	"ups"	"2"	"EBK PRO 1-3K"	"USB MEC0003"	"nutdrv_qx port=auto vendorid=0001 productid=0000 product=MEC0003 protocol=ebkpro subdriver=ebkpro langid_fix=0x0409 noscanlangid"
+"EB Elettronica"	"ups"	"4"	"EBK PRO 4-20K"	"RS232, Modbus RTU (1P1/3P1/3P3)"	"ebkpro_modbus"
+"EB Elettronica"	"ups"	"4"	"EBK PRO 4-20K"	"USB serial, Modbus RTU (1P1/3P1/3P3)"	"ebkpro_modbus"
 
 "Eaton"	"ups"	"5"	"3S"	"USB"	"usbhid-ups"
 "Eaton"	"ups"	"5"	"Protection Station 500/650/800 VA"	"USB"	"usbhid-ups"

@@ -1,0 +1,159 @@
+EBKPRO_MODBUS(8)
+================
+
+NAME
+----
+
+ebkpro_modbus - Driver for EB Elettronica EBK PRO UPSes using Modbus RTU
+
+SYNOPSIS
+--------
+
+*ebkpro_modbus* -h
+
+*ebkpro_modbus* -a 'DEVICE_NAME' ['OPTIONS']
+
+NOTE: This manual documents driver-specific features. For common options,
+see linkman:nutupsdrv[8].
+
+SUPPORTED HARDWARE
+------------------
+
+The driver implements the vendor's Modbus RTU communication protocol for
+EBK PRO 4-20 kVA UPSes with single-phase input and output (1P1),
+three-phase input and single-phase output (3P1), or three-phase input
+and output (3P3). All three configurations have been validated on
+physical hardware. The current driver revision has additionally
+been exercised with offline tests.
+
+The UPS USB interface is a serial converter, not a native USB NUT
+subdriver. Use the operating system's serial device for either transport.
+The EBK PRO 1-3K models use linkman:nutdrv_qx[8] instead.
+
+CONFIGURATION
+-------------
+
+Example in linkman:ups.conf[5]:
+
+----
+[ebkpro]
+    driver = ebkpro_modbus
+    port = /dev/ttyUSB0
+    input_phases = 3
+----
+
+For a native RS232 port, use the appropriate serial device. For the
+CH340 interface, Linux typically exposes a device such as /dev/ttyUSB0.
+The NUT run-time user needs access to the selected serial port.
+
+EXTRA ARGUMENTS
+---------------
+
+*model*='string'::
+Optional model label (default: EBK PRO Modbus).
+
+*slaveid*='number'::
+Modbus slave address, 1 through 247 (default: 1).
+
+*baudrate*='number'::
+Serial baud rate (default: 9600).
+
+*parity*='N|E|O'::
+Serial parity (default: N).
+
+*databits*='number'::
+Serial data bits, 5 through 8 (default: 8).
+
+*stopbits*='number'::
+Serial stop bits, 1 or 2 (default: 1).
+
+*input_phases*='auto|1|3'::
+Input phase count (default: auto). Specify 1 or 3 for a known topology.
+Automatic detection uses documented input voltage and current measurements.
+Once three phases have been detected, the driver does not downgrade to one
+phase during a mains outage. When started with no detectable input, the
+driver waits for sufficient evidence before publishing input phase data.
+
+*output_phases*='auto|1|3'::
+Output phase count (default: auto). Set 1 for units with single-phase output
+or 3 for units with three-phase output, especially if starting with output off. Automatic detection
+requires coherent voltage and frequency on both extra output phases to
+avoid treating isolated reserved single-phase register values as phase measurements.
+Once three-phase output is detected it is retained even with output off.
+Three-phase output requires three-phase input.
+
+MONITORING
+----------
+
+Modbus function 0x04 reads input registers 0 through 71; function 0x02
+reads discrete inputs 0 through 95. The driver reports electrical
+measurements, battery voltage, current and charge, load, firmware,
+UPS status and alarms. Reserved registers are not published as phase
+measurements on single-phase output units. Three-phase output units
+provide per-phase power, power factor, load and bypass measurements. For three-phase output, `ups.load` is the highest
+phase load and aggregate output power is the sum of the phase powers.
+On 3P3 units, split battery readings are exposed as experimental variables:
+`experimental.battery.positive.voltage`,
+`experimental.battery.negative.voltage`,
+`experimental.battery.positive.current`, and
+`experimental.battery.negative.current`. Values retain the register signs.
+Each rail is reported independently, without calculating combined
+battery voltage or current.
+Frequency conversion and ECO are reported using
+`experimental.ups.mode.buzzwords`.
+Battery temperature and runtime are omitted because unavailable values were
+observed on tested hardware.
+
+INSTANT COMMANDS
+----------------
+
+*beeper.mute*::
+Silence the beeper (0x8002 = 1).
+
+*bypass.start*::
+Request manual bypass (0x8003 = 1).
+
+*bypass.stop*::
+Request return to inverter operation (0x8004 = 1).
+
+*test.battery.start.quick*::
+Request the documented 20-second battery test (0x8006 = 1).
+
+*test.battery.start.low*::
+Request battery maintenance discharge until low battery (0x8006 = 2).
+
+*test.battery.stop*::
+Stop a battery test (0x8007 = 1).
+
+A successful Modbus response confirms acceptance of the write, not
+necessarily completion of the requested operation. The driver refuses
+writes when polling data is stale.
+
+Timed shutdown, restart and cancellation commands are not implemented:
+the supplied protocol does not document these operations. The driver
+cannot turn off UPS output on host shutdown and reports an error for
+that request. Do not rely on it for automated UPS output shutdown.
+
+INSTALLATION
+------------
+
+The driver requires libmodbus. Configure NUT with Modbus support enabled.
+For example:
+
+----
+./configure --with-modbus --with-drivers=ebkpro_modbus
+----
+
+SNMP network management cards use linkman:snmp-ups[8] and are not part
+of this driver.
+
+AUTHOR
+------
+
+EB Elettronica
+
+SEE ALSO
+--------
+
+linkman:nutupsdrv[8], linkman:ups.conf[5], linkman:nutdrv_qx[8],
+linkman:snmp-ups[8]
