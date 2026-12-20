@@ -129,7 +129,6 @@ Source0:        %{name}-%{version}.tar.gz
 
 Requires:       %{_bindir}/bash
 Requires:       %{_bindir}/sh
-Requires:       %{_sbindir}/sh
 Requires:       %{_bindir}/chown
 Requires:       %{_bindir}/chgrp
 Requires:       %{_bindir}/chmod
