@@ -161,7 +161,7 @@ Description: network UPS tools - Modbus drivers
  changes.
  .
  This package currently provides several drivers that can monitor
- modbus devices (phoenixcontact_modbus generic_modbus huawei-ups2000).
+ modbus devices (phoenixcontact_modbus generic_modbus huawei-ups2000 ebkpro_modbus).
 
 Package: nut-linux-i2c
 Architecture: linux-any
