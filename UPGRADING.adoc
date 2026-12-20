@@ -265,6 +265,13 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   for that state, so `upsmon` can issue its bypass notification when the
   UPS enters software bypass. [PR #3892]
 
+- With the `snmp-ups` mappings `pulizzi_switched1` and `pulizzi_switched2`,
+  review scripts that use `outlet.N.load.on`, `outlet.N.load.off` or
+  `outlet.N.load.cycle`. Remove any adjustment that added one to the
+  outlet number to compensate for the old command mapping. The commands
+  now use the same outlet numbers as the labels and status readings.
+  Whole-unit commands are unchanged. [PR #3944]
+
 - With the `snmp-ups` `eaton_pw_nm2` and `eaton_pxg_ups` mappings, `ups.power`
   now reports the measured total apparent power in VA. Use `ups.realpower` for
   measured total watts. Each reading requires its corresponding XUPS total.
