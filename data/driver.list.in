@@ -503,6 +503,8 @@
 "Exide"	"ups"	"1"	"NetUPS SE"	""	"genericups upstype=15"
 "Exide"	"ups"	"4"	"NetUPS SE 450/700/1000/1500"	""	"upscode2"
 
+"Fenice Power"	"ups"	"3"	"BK 1000"	"USB (3876:ffff)"	"usbhid-ups"
+
 "Fenton Technologies"	"ups"	"1"	"PowerPal"	"P-series"	"safenet"
 "Fenton Technologies"	"ups"	"5"	"PowerPal"	"L-series"	"blazer_ser"
 "Fenton Technologies"	"ups"	"5"	"PowerOn"	""	"blazer_ser"
