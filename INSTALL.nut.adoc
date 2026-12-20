@@ -388,6 +388,29 @@ certain directories and sample configuration files which NUT user
 and/or group accounts should be able to read and/or write, and, on
 some platforms, also (re-)start the NUT daemons/services.
 
+When NUT is configured with a systemd preset directory, this target checks
+that make can find the preset rule before stopping services. This check
+does not test `systemctl` or the local policy. After installation, the
+target applies the local policy to the NUT units it installs, skipping masked
+names in that list. To keep a unit masked, mask its primary name.
+Some versions of systemd replace a mask on an alias when enabling the
+primary unit. A local preset may also request a masked driver instance.
+If systemd rejects a preset, the target continues with the other units,
+reports the failure and proceeds to the usual restart steps. A failure
+during driver enumeration can still prevent the restart. Check that
+monitoring is running and that the required services are enabled at boot.
+Correct the reported error and rerun the target.
+
+Local `[Install]` drop-ins with `Also=` can change the enabled state of
+another unit when presets are applied individually. Check the resulting
+links if your site uses these dependencies.
+
+If your `systemctl` lacks named preset support, configure NUT with
+`--without-systemdsystempresetdir` to use the legacy service list.
+This omits the NUT preset file from installation. The installer disables
+and then enables a fixed set of NUT units, even if a local preset would
+disable one of them.
+
 See above "System User creation", that should be done first!
 =====================================================================
 

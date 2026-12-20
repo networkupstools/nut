@@ -1674,6 +1674,9 @@ https://github.com/networkupstools/nut/milestone/13
     * Rearranged the GHA job to prepare Dist and Docs Tarballs. [PR #3460]
     * Out-of-tree USB builds now find the udev rules template in the source
       tree and install the rules when the udev directory is detected. [PR #3865]
+    * On systemd, `make install-as-root` now applies presets only to the
+      units installed by NUT. Previously it could enable or disable
+      unrelated services. [PR #3947]
     * Updated `scripts/Windows/dllldd.sh` helper script to better detect DLL
       names not exposed with dynamic linking metadata (e.g. some Mozilla NSS
       dependencies were not previously discovered and bundled). [issue #3420,
