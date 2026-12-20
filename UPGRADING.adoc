@@ -162,6 +162,28 @@ an explicit host. In `libnutconf`, a bare UPS name now has an empty
   with an explanation (and not proceed with insecure start-up like it could
   do before). [issue #3331, PR #3435]
 
+- A primary `upsmon` may now wait the full `HOSTSYNC` interval (15 seconds
+  by default) before starting local shutdown if any primary UPS has an
+  unavailable or invalid login count, including a negative count. Some
+  servers withhold counts when driver data goes stale or a driver
+  disconnects. Even with a server that reports counts in those cases,
+  a lost server connection causes the full wait because `upsmon` does
+  not reconnect during this step. This can follow `DEADTIME` when
+  communication is lost with a UPS last seen on battery.
++
+Check that remaining battery runtime covers this wait, network delays,
+`FINALDELAY` and system shutdown. A timeout does not confirm that
+secondaries received the forced shutdown request. If a script handles
+`SHUTDOWN_HOSTSYNC`, it can now receive this notification when a count
+is unavailable, even without a confirmed secondary.
++
+A zero or negative `HOSTSYNC` now skips the primary's login checks and
+`SHUTDOWN_HOSTSYNC` notification. Previously even zero could allow
+repeated checks and a notification before the next clock tick. The
+same setting still governs all secondary roles in this `upsmon`
+process. At zero, a secondary's elapsed time must still exceed zero
+whole seconds. [PR #3946]
+
 - OpenSSL builds without `X509_V_ERR_HOSTNAME_MISMATCH` now retain
   certificate verification errors even when a subject alternative name
   matches. Connections using expired or not-yet-valid certificates can

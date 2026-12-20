@@ -189,7 +189,9 @@ Communication with the UPS was just lost.
 The local system is being shut down.
 
 *SHUTDOWN_HOSTSYNC*::
-This primary system began the shutdown, and is waiting for secondaries.
+The primary is waiting because another client is logged in or a login
+count is unavailable. This notification does not confirm that any
+secondary is connected.
 
 *REPLBATT*::
 The UPS needs to have its battery replaced.
@@ -635,11 +637,12 @@ help make sense of the timing variables involved, and notifications sent
   method immediately
 * Otherwise we are a primary, and only go into `doshutdown()` method after
   first completing the `sync_secondaries()` method, which:
-  * runs an infinite loop until either there are no other persistent clients
-    logged on to the data server (`upsd`) for each UPS we are a primary for,
-    or until `HOSTSYNC` timeout elapses;
-  * it should issue a `SHUTDOWN_HOSTSYNC` notification if it is going to wait
-    at all (if there were other clients seen on first loop cycle).
+  * skips the wait when `HOSTSYNC` is zero or negative;
+  * otherwise checks the login count for each UPS monitored in primary
+    mode until one round confirms no other clients or `HOSTSYNC` expires.
+    An unavailable or invalid count cannot confirm a logout;
+  * issues one `SHUTDOWN_HOSTSYNC` notification if it needs to retry
+    after the first round and the timer has not expired.
 * Finally, in the `doshutdown()` method, it:
   * issues a `SHUTDOWN` notification;
   * waits for `FINALDELAY`;

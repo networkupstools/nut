@@ -1460,6 +1460,10 @@ https://github.com/networkupstools/nut/milestone/13
       lengths are reported as an unknown type. [issue #3545, PR #3668]
 
  - `upsmon` client updates:
+    * A primary `upsmon` now retries unavailable or invalid login counts
+      during shutdown. If it cannot confirm that other clients have
+      logged out, it waits for `HOSTSYNC` to expire. A zero or negative
+      value skips the primary's login checks. [PR #3946]
     * Introduced support for `CERTFILE` option, so the client can identify
       itself to the data server also in OpenSSL builds. [issue #3331]
     * Failure of SSL connection setup (e.g. due to inability to load the
