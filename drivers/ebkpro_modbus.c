@@ -78,12 +78,12 @@ static int16_t s16(int idx)
 
 static double reg10(int idx)
 {
-	return ((double)s16(idx)) / 10.0;
+	return s16(idx) / 10.0;
 }
 
 static double reg100(int idx)
 {
-	return ((double)s16(idx)) / 100.0;
+	return s16(idx) / 100.0;
 }
 
 static int bit_is_set(int idx)
