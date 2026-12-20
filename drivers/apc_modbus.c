@@ -286,16 +286,13 @@ static int _apc_modbus_from_uint64(uint64_t value, uint16_t *output, size_t outp
 static int _apc_modbus_from_uint64_string(const char *value, uint16_t *output, size_t output_len)
 {
 	uint64_t value_uint;
-	char *endptr;
 
 	if (value == NULL || output == NULL) {
 		/* Invalid parameters */
 		return 0;
 	}
 
-	errno = 0;
-	value_uint = strtoull(value, &endptr, 0);
-	if (endptr == value || *endptr != '\0' || errno > 0) {
+	if (!str_to_uint64_strict(value, &value_uint, 0)) {
 		return 0;
 	}
 
@@ -345,16 +342,13 @@ static int _apc_modbus_from_int64(int64_t value, uint16_t *output, size_t output
 static int _apc_modbus_from_int64_string(const char *value, uint16_t *output, size_t output_len)
 {
 	int64_t value_int;
-	char *endptr;
 
 	if (value == NULL || output == NULL) {
 		/* Invalid parameters */
 		return 0;
 	}
 
-	errno = 0;
-	value_int = strtoll(value, &endptr, 0);
-	if (endptr == value || *endptr != '\0' || errno > 0) {
+	if (!str_to_int64_strict(value, &value_int, 0)) {
 		return 0;
 	}
 
