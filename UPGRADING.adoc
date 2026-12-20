@@ -341,6 +341,13 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   or depleted capacity can now trigger the normal `upsmon` low-battery
   shutdown policy. [PR #3888]
 
+- With `asem`, an I2C error during initialization can now stop the
+  driver. Check the bus connection and the driver log if startup fails.
+  A failed poll makes the data stale until a complete poll succeeds.
+  If the UPS was last seen on battery, a prolonged loss of data can
+  trigger the normal `upsmon` shutdown policy after `DEADTIME`.
+  [PR #3948]
+
 - The `huawei-ups2000` driver fixed two serious problems that affected all
   previous NUT versions. All `huawei-ups2000` users are strongly recommended
   to upgrade to NUT 2.8.6, all previous versions are considered too unreliable
