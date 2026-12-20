@@ -995,6 +995,12 @@ https://github.com/networkupstools/nut/milestone/13
       wrong readings (`input.voltage` 70, `battery.voltage` 22.4 instead of
       ~225 / ~48 V). The fixes mirror the established `cps_fix_report_desc()`
       and `apc-hid` patterns for this device family. [issue #3089, PR #3575]
+    * `cps-hid` subdriver: devices with the ST Microelectronics USB vendor ID
+      (`0483:a430`) are now handled by a separate subdriver instance named
+      "CES HID", so `driver.version.data` and the `subdriver` option
+      can tell them apart from CyberPower (`0764`) devices. Both share the
+      same mapping tables and CPS-specific defaults in `usbhid-ups`.
+      [PR #3950]
     * `tripplite-hid` subdriver now recovers the output power reading, which was
       published as a constant `0.0`. Two defects combined: the HID `ActivePower`
       usages were mapped to `ups.power`, which `docs/nut-names.txt` defines as

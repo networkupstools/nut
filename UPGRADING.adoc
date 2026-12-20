@@ -306,6 +306,14 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   cases, so the set of published variables changes somewhat (for example
   `input.source` is no longer reported). [issue #1852, PR #3764]
 
+- Deployments using `usbhid-ups` with a UPS which reports USB ID `0483:a430`
+  (ST Microelectronics vendor ID) now get the new `CES HID` subdriver instead
+  of `CyberPower HID`, so `driver.version.data` changes accordingly. The data
+  read from the device and the CPS-specific defaults are unchanged. Update any
+  scripts or monitoring rules which match `CyberPower HID` for such devices.
+  An explicit `subdriver=CyberPower` in `ups.conf` still selects the
+  `CyberPower HID` subdriver for them; drop it to get `CES HID`. [PR #3950]
+
 - With the `snmp-ups` mapping `delta_ups`, a UPS on battery that reports low
   or depleted capacity can now trigger the normal `upsmon` low-battery
   shutdown policy. [PR #3888]
