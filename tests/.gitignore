@@ -65,6 +65,9 @@
 /fixreportdesctest-tripplite-hid
 /fixreportdesctest-tripplite-hid.log
 /fixreportdesctest-tripplite-hid.trs
+/shutdowndelaytest-apc-hid
+/shutdowndelaytest-apc-hid.log
+/shutdowndelaytest-apc-hid.trs
 /getvaluetest
 /getvaluetest.log
 /getvaluetest.trs

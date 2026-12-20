@@ -27,6 +27,7 @@ ALARMCRITICAL
 ALTROOT
 AMETEK
 APC's
+APCDelayBeforeShutdown
 API
 APIs
 APM
@@ -314,6 +315,7 @@ Dashjr
 DataRoom
 Ddtrace
 Defensor
+DelayBeforeStartup
 DeltaUPSv
 DesktopFileName
 DeviceID

@@ -29,7 +29,7 @@
  */
 
 #define DRIVER_NAME	"Generic HID driver"
-#define DRIVER_VERSION	"0.77"
+#define DRIVER_VERSION	"0.78"
 
 #define HU_VAR_WAITBEFORERECONNECT "waitbeforereconnect"
 
@@ -1064,98 +1064,11 @@ static HIDDeviceMatcher_t subdriver_matcher_struct = {
 /* ---------------------------------------------
  * driver functions implementations
  * --------------------------------------------- */
-/* process instant command and take action. */
-int instcmd(const char *cmdname, const char *extradata)
+/* execute one matched instant command table entry */
+static int instcmd_item(const char *cmdname, const char *extradata, hid_info_t *hidups_item)
 {
-	hid_info_t	*hidups_item;
 	const char	*val;
 	double		value;
-
-	if (!strcasecmp(cmdname, "beeper.off")) {
-		/* compatibility mode for old command */
-		upslogx(LOG_WARNING,
-			"The 'beeper.off' command has been "
-			"renamed to 'beeper.disable'");
-		return instcmd("beeper.disable", NULL);
-	}
-
-	if (!strcasecmp(cmdname, "beeper.on")) {
-		/* compatibility mode for old command */
-		upslogx(LOG_WARNING,
-			"The 'beeper.on' command has been "
-			"renamed to 'beeper.enable'");
-		return instcmd("beeper.enable", NULL);
-	}
-
-	upsdebug_INSTCMD_STARTING(cmdname, extradata);
-
-	/* Retrieve and check netvar & item_path */
-	hidups_item = find_nut_info(cmdname);
-
-	/* Check for fallback if not found */
-	if (hidups_item == NULL) {
-		/* Process alias/fallback names */
-
-		upsdebugx(3, "%s: cmdname '%s' not found; "
-			"checking for alternatives",
-			__func__, cmdname);
-
-		if (!strcasecmp(cmdname, "load.on")) {
-			return instcmd("load.on.delay", "0");
-		}
-
-		if (!strcasecmp(cmdname, "load.off")) {
-			return instcmd("load.off.delay", "0");
-		}
-
-		if (!strcasecmp(cmdname, "shutdown.return")) {
-			int	ret;
-
-			/* Ensure "ups.start.auto" is set to "yes",
-			 * if supported */
-			if (dstate_getinfo("ups.start.auto")) {
-				setvar("ups.start.auto", "yes");
-			}
-
-			ret = instcmd("load.on.delay", dstate_getinfo("ups.delay.start"));
-			if (ret != STAT_INSTCMD_HANDLED) {
-				return ret;
-			}
-
-			/* Some UPS's (e.g. TrippLive AVR750U w/ 3024 protocol) don't accept
-			 * commands that arrive too rapidly, so add this arbitary wait,
-			 * which has proven to be long enough to avoid this problem in practice */
-			usleep(125000);
-
-			return instcmd("load.off.delay", dstate_getinfo("ups.delay.shutdown"));
-		}
-
-		if (!strcasecmp(cmdname, "shutdown.stayoff")) {
-			int	ret;
-
-			/* Ensure "ups.start.auto" is set to "no", if supported */
-			if (dstate_getinfo("ups.start.auto")) {
-				setvar("ups.start.auto", "no");
-			}
-
-			ret = instcmd("load.on.delay", "-1");
-			if (ret != STAT_INSTCMD_HANDLED) {
-				return ret;
-			}
-
-			/* Some UPS's (e.g. TrippLive AVR750U w/ 3024 protocol) don't accept
-			 * commands that arrive too rapidly, so add this arbitary wait,
-			 * which has proven to be long enough to avoid this problem in practice */
-			usleep(125000);
-
-			return instcmd("load.off.delay", dstate_getinfo("ups.delay.shutdown"));
-		}
-
-		/* FIXME: ..._UNKNOWN? */
-		upsdebugx(2, "instcmd: info element unavailable %s", cmdname);
-		upslog_INSTCMD_INVALID(cmdname, extradata);
-		return STAT_INSTCMD_INVALID;
-	}
 
 	upsdebugx(3, "%s: using Path '%s'",
 		__func__,
@@ -1221,6 +1134,134 @@ int instcmd(const char *cmdname, const char *extradata)
 	/* upsdebugx(3, "instcmd: FAILED"); / * FIXME: return HANDLED but FAILED, not UNKNOWN! */
 	upslog_INSTCMD_FAILED(cmdname, extradata);
 	return STAT_INSTCMD_FAILED;
+}
+
+/* process instant command and take action. */
+int instcmd(const char *cmdname, const char *extradata)
+{
+	hid_info_t	*hidups_item;
+
+	if (!strcasecmp(cmdname, "beeper.off")) {
+		/* compatibility mode for old command */
+		upslogx(LOG_WARNING,
+			"The 'beeper.off' command has been "
+			"renamed to 'beeper.disable'");
+		return instcmd("beeper.disable", NULL);
+	}
+
+	if (!strcasecmp(cmdname, "beeper.on")) {
+		/* compatibility mode for old command */
+		upslogx(LOG_WARNING,
+			"The 'beeper.on' command has been "
+			"renamed to 'beeper.enable'");
+		return instcmd("beeper.enable", NULL);
+	}
+
+	upsdebug_INSTCMD_STARTING(cmdname, extradata);
+
+	/* Composite shutdown commands take precedence when both load.on.delay
+	 * and load.off.delay are available (matching upsdrv_initinfo). */
+	if ((!strcasecmp(cmdname, "shutdown.return")
+	  || !strcasecmp(cmdname, "shutdown.stayoff"))
+	 && find_nut_info("load.off.delay")
+	 && find_nut_info("load.on.delay")
+	) {
+		if (!strcasecmp(cmdname, "shutdown.return")) {
+			int	ret;
+
+			/* Ensure "ups.start.auto" is set to "yes",
+			 * if supported */
+			if (dstate_getinfo("ups.start.auto")) {
+				setvar("ups.start.auto", "yes");
+			}
+
+			ret = instcmd("load.on.delay", dstate_getinfo("ups.delay.start"));
+			if (ret != STAT_INSTCMD_HANDLED) {
+				return ret;
+			}
+
+			/* Some UPS's (e.g. TrippLive AVR750U w/ 3024 protocol) don't accept
+			 * commands that arrive too rapidly, so add this arbitary wait,
+			 * which has proven to be long enough to avoid this problem in practice */
+			usleep(125000);
+
+			return instcmd("load.off.delay", dstate_getinfo("ups.delay.shutdown"));
+		}
+
+		if (!strcasecmp(cmdname, "shutdown.stayoff")) {
+			int	ret;
+
+			/* Ensure "ups.start.auto" is set to "no", if supported */
+			if (dstate_getinfo("ups.start.auto")) {
+				setvar("ups.start.auto", "no");
+			}
+
+			ret = instcmd("load.on.delay", "-1");
+			if (ret != STAT_INSTCMD_HANDLED) {
+				return ret;
+			}
+
+			/* Some UPS's (e.g. TrippLive AVR750U w/ 3024 protocol) don't accept
+			 * commands that arrive too rapidly, so add this arbitary wait,
+			 * which has proven to be long enough to avoid this problem in practice */
+			usleep(125000);
+
+			return instcmd("load.off.delay", dstate_getinfo("ups.delay.shutdown"));
+		}
+	}
+
+	/* A UPS can expose separate shutdown timers (e.g. APC stay-off
+	 * DelayBeforeShutdown and auto-return APCDelayBeforeShutdown);
+	 * apply shutdown.stop to every matching HID path so it cancels all. */
+	if (!strcasecmp(cmdname, "shutdown.stop")) {
+		int		matched = 0;
+		int		ret = STAT_INSTCMD_HANDLED;
+		hid_info_t	*item;
+
+		for (item = subdriver->hid2nut; item->info_type != NULL; item++) {
+			int	item_ret;
+
+			if (item->hiddata == NULL || strcasecmp(item->info_type, cmdname))
+				continue;
+
+			matched++;
+			item_ret = instcmd_item(cmdname, extradata, item);
+			if (item_ret != STAT_INSTCMD_HANDLED && ret == STAT_INSTCMD_HANDLED) {
+				ret = item_ret;
+			}
+		}
+
+		if (matched > 0) {
+			return ret;
+		}
+	}
+
+	/* Retrieve and check netvar & item_path */
+	hidups_item = find_nut_info(cmdname);
+
+	/* Check for fallback if not found */
+	if (hidups_item == NULL) {
+		/* Process alias/fallback names */
+
+		upsdebugx(3, "%s: cmdname '%s' not found; "
+			"checking for alternatives",
+			__func__, cmdname);
+
+		if (!strcasecmp(cmdname, "load.on")) {
+			return instcmd("load.on.delay", "0");
+		}
+
+		if (!strcasecmp(cmdname, "load.off")) {
+			return instcmd("load.off.delay", "0");
+		}
+
+		/* FIXME: ..._UNKNOWN? */
+		upsdebugx(2, "instcmd: info element unavailable %s", cmdname);
+		upslog_INSTCMD_INVALID(cmdname, extradata);
+		return STAT_INSTCMD_INVALID;
+	}
+
+	return instcmd_item(cmdname, extradata, hidups_item);
 }
 
 /* set r/w variable to a value. */
@@ -2380,7 +2421,7 @@ static bool_t hid_ups_walk(walkmode_t mode)
 			if (ST_FLAG_RW && item->hid2info) {
 				if (
 					(item->hid2info->fun && !(item->hid2info->nuf) && (item->info_flags & ST_FLAG_RW))
-				||	(item->hid2info->nuf && !(item->hid2info->fun))
+				||	(item->hid2info->nuf && !(item->hid2info->fun) && !(item->hidflags & HU_TYPE_CMD))
 				) {
 					/* Only one of these pointers is set - expecting
 					 * iteration for the other values until a sentinel
