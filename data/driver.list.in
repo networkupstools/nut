@@ -255,6 +255,9 @@
 
 "CABAC"	"ups"	"2"	"UPS-1700DV2"	"USB"	"blazer_usb"
 
+"Chase Power"	"ups"	"2"	"Platinum RT IoT 3K"	"Ethernet"	"phoenixtec_modbus"	#https://chasepower.com.au/wp-content/uploads/datasheets/UPS_Platinum_RT_1_-_3_Series.pdf
+"Chase Power"	"ups"	"2"	"Platinum RT IoT 3K"	"USB"	"usbhid-ups"
+
 "Chloride"	"ups"	"2"	"Desk Power 650"	"serial port"	"blazer_ser"
 
 "Cito Power"	"ups"	"2"	"CPG-SR1000"	""	"blazer_ser"
