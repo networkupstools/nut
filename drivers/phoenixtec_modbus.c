@@ -427,10 +427,11 @@ void upsdrv_initinfo(void)
 	dstate_setflags("ups.delay.shutdown", ST_FLAG_RW);
 	dstate_setflags("ups.delay.start", ST_FLAG_RW);
 
-	if (INT_MAX > 0xffffffff)
-		range_max = 0xffffffff;
-	else
-		range_max = INT_MAX;
+#if INT_MAX < 0xffffffff
+	range_max = INT_MAX;
+#else
+	range_max = 0xffffffff;
+#endif
 	dstate_addrange("ups.delay.shutdown", 0, range_max);
 	dstate_addrange("ups.delay.start", 0, range_max);
 
