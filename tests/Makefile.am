@@ -18,7 +18,9 @@ all: $(TESTS) $(check_PROGRAMS) $(check_SCRIPTS)
 EXTRA_DIST = become-user-root-warning-test.sh nut-driver-enumerator-test.sh nut-driver-enumerator-test--ups.conf
 EXTRA_DIST += cppunit-warnings.h cppunit-warnings-end.h
 EXTRA_DIST += pynut-commands-test.py
-EXTRA_DIST += upsset-string-test.py upsimage-voltage-test.py
+EXTRA_DIST += upslog-output-test.sh
+EXTRA_DIST += upsset-string-test.py
+EXTRA_DIST += upsimage-voltage-test.py
 
 TESTS =
 noinst_LTLIBRARIES =
@@ -632,8 +634,29 @@ memcheck:
 	@echo "  SKIP	$@ : valgrind was not detected on this system by configure script" >&2
 endif !HAVE_VALGRIND
 
-CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-voltage-test
+EXTRA_DIST += upsdrvsvcctl-shutdown-test.py
+
+CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-voltage-test upsdrvsvcctl-shutdown-test
 CHECK_LOCAL_TARGETS_PYNUT =
+
+if HAVE_PYTHON3
+# Parentheses in (cd ... make) are due to irregular hiccups with
+# FreeBSD 15 parallel make in a tmpfs (whatever clues seem common)
+# ending up in odd errors like:
+#   /usr/local/bin/python3.12: can't open file '/var/shm/jenkins-nutci-freebsd-15-amd64/nut_nut_master/nut-2.8.5.2153/_build/sub/scripts/upsdrvsvcctl/../../../tests/upsdrvsvcctl-shutdown-test.py': [Errno 2] No such file or directory
+#   --- upsdrvsvcctl-shutdown-test ---
+#   *** [upsdrvsvcctl-shutdown-test] Error code 2
+#   make[6]: stopped making "check-TESTS check-local" in /var/shm/jenkins-nutci-freebsd-15-amd64/nut_nut_master/nut-2.8.5.2153/_build/sub/tests
+# It should never have looked at a path relative to scripts/upsdrvsvcctl
+# in the first place, but apparently it did, often enough to be annoying.
+
+upsdrvsvcctl-shutdown-test:
+	+$(AM_V_at)( cd $(top_builddir)/scripts/upsdrvsvcctl && $(MAKE) $(AM_MAKEFLAGS) upsdrvsvcctl )
+	$(AM_V_at)@PYTHON3@ $(srcdir)/upsdrvsvcctl-shutdown-test.py '$(abs_top_builddir)/scripts/upsdrvsvcctl/upsdrvsvcctl'
+else !HAVE_PYTHON3
+upsdrvsvcctl-shutdown-test:
+	@echo "  SKIP	$@ : Python 3 was not detected"
+endif !HAVE_PYTHON3
 
 if WITH_CGI
 if HAVE_PYTHON3
@@ -688,12 +711,17 @@ if WITH_VALGRIND
 CHECK_LOCAL_TARGETS += memcheck
 endif WITH_VALGRIND
 
+CHECK_LOCAL_TARGETS += upslog-output-test
+
 pynut-commands-test: $(CHECK_LOCAL_TARGETS_PYNUT)
 
 check-local: $(CHECK_LOCAL_TARGETS) $(CHECK_LOCAL_TARGETS_PYNUT)
 
 become-user-root-warning-test: $(top_builddir)/clients/upslog$(EXEEXT)
 	$(AM_V_at)UPSLOG='$(abs_top_builddir)/clients/upslog$(EXEEXT)' $(SHELL) $(srcdir)/become-user-root-warning-test.sh
+
+upslog-output-test: $(top_builddir)/clients/upslog$(EXEEXT)
+	$(AM_V_at)UPSLOG='$(abs_top_builddir)/clients/upslog$(EXEEXT)' $(SHELL) $(srcdir)/upslog-output-test.sh
 
 dummy:
 

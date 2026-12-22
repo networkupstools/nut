@@ -1004,6 +1004,12 @@ https://github.com/networkupstools/nut/milestone/13
       wrong readings (`input.voltage` 70, `battery.voltage` 22.4 instead of
       ~225 / ~48 V). The fixes mirror the established `cps_fix_report_desc()`
       and `apc-hid` patterns for this device family. [issue #3089, PR #3575]
+    * `cps-hid` subdriver: devices with the ST Microelectronics USB vendor ID
+      (`0483:a430`) are now handled by a separate subdriver instance named
+      "CES HID", so `driver.version.data` and the `subdriver` option
+      can tell them apart from CyberPower (`0764`) devices. Both share the
+      same mapping tables and CPS-specific defaults in `usbhid-ups`.
+      [PR #3950]
     * `tripplite-hid` subdriver now recovers the output power reading, which was
       published as a constant `0.0`. Two defects combined: the HID `ActivePower`
       usages were mapped to `ups.power`, which `docs/nut-names.txt` defines as
@@ -1100,6 +1106,8 @@ https://github.com/networkupstools/nut/milestone/13
       reports `OL DISCHRG` for the Ugreen US3000, whose firmware raises the
       `Discharging` status bit together with `ACPresent` while on mains;
       `Discharging` is now only trusted when AC is not present. [issue #2987]
+    * Added the `fenicepower-hid` subdriver for the Fenice Power BK 1000
+      (USB ID `3876:ffff`). [PR #3954]
 
  - `snmp-ups` driver updates:
     * The `vertiv`, `mge` and `cpqpower` mappings no longer write to UPS
@@ -1203,6 +1211,10 @@ https://github.com/networkupstools/nut/milestone/13
       called to start multiple (all) drivers at once. There is no reason to
       not do so for single-driver runs -- addressed with this release.
       [issue #3302, PR #3537]
+    * The `upsdrvsvcctl` service wrapper now honors testing mode during
+      shutdown. Previously, `upsdrvsvcctl -t shutdown` issued the service
+      stop, driver shutdown and service start commands for the selected
+      drivers. [PR #3850]
 
  - common code:
     * Driver polling now measures intervals with a monotonic clock when
@@ -1299,12 +1311,17 @@ https://github.com/networkupstools/nut/milestone/13
         IDs of driver socket queries: they came from a `rand()` that was
         never seeded, so on most systems every start of `upsd` handed out
         the same sequence of IDs.
+    * Added 64-bit string conversion helpers `str_to_int64()` and
+      `str_to_uint64()` (with `_strict` variants), now used by `apc_modbus`
+      and `apcmicrolink` to fix their strict C89 builds, where the standard
+      library may not declare the matching conversion functions.
+      [issue #3583, PR #3929]
     * Drivers now exit with a failure status when `ups.conf` or `-x` sets
       a variable or flag the driver does not know (e.g. a typo). They
       printed a "Fatal error" but exited with status 0, so
       `upsdrvctl shutdown` reported success without sending a shutdown
       command, `-c reload-or-error` reported success, and a failed
-      start-up did not show as a failure. [issue #3940]
+      start-up did not show as a failure. [issue #3940, PR #3952]
 
  - NUT client libraries:
     * `PyNUTClient`: fixed parsing of escaped descriptions and values in
@@ -1434,6 +1451,9 @@ https://github.com/networkupstools/nut/milestone/13
       can only identify itself with some one (first seen) client certificate,
       if `CERTIDENT` settings are used. Multiple `CERTHOST` directives for
       specially trusted servers can be used. [#3329]
+    * Report sample write and flush errors per destination. A foreground run
+      with a positive `-d` count returns failure if any sample write or flush
+      reported an error. [PR #3853]
 
  - `upsstats`, `upsset`, `upsimage` CGI client updates:
     * Added support for best-effort use of `nutauth.conf` files from default
