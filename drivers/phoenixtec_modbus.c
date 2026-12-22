@@ -405,7 +405,7 @@ void upsdrv_initinfo(void)
 		p = idents[i];
 		if (chk_read(p.addr, p.qty, reg, __func__))
 			fatalx(EXIT_FAILURE, "cannot read %s", p.name);
-		swab(reg, val, p.qty << 1);
+		swab((const void *)reg, (void *)val, p.qty << 1);
 		dstate_setinfo(p.name, "%s", val);
 		if (p.alias != NULL)
 			dstate_setinfo(p.alias, "%s", val);
