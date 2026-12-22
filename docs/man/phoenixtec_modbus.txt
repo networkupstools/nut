@@ -20,20 +20,20 @@ linkman:nutupsdrv[8].
 SUPPORTED HARDWARE
 ------------------
 
-*phoenixtec_modbus* supports communicating with the built in Ethernet port of
+*phoenixtec_modbus* supports communicating with the built-in Ethernet port of
 the Phoenixtec Innova Unity IoT RT series of UPSes and various rebadged models
 including at least the Chase Power Platinum RT IoT series.
 
 CABLING
 -------
 
-This driver is for modbus TCP using the UPS' built in Ethernet port only.
+This driver is for modbus TCP using the UPS' built-in Ethernet port only.
 
-For use with the built in USB port, see linkmanext:usbhid-ups[8].
-For use with the built in RS-232 port, see linkmanext:nutdrv_qx[8].
-For use with the optional SNMP line card, see linkmanext:snmp-ups[8].
-For use with the built in dry contact ports or optional AS400 line card, see
-linkmanext:genericups[8].
+* For use with the built-in USB port, see linkmanext:usbhid-ups[8].
+* For use with the built-in RS-232 port, see linkmanext:nutdrv_qx[8].
+* For use with the optional SNMP line card, see linkmanext:snmp-ups[8].
+* For use with the built-in dry contact ports or optional AS400 line card, see
+  linkmanext:genericups[8].
 
 This driver could easily be extended to work with modbus RTU over RS-485 (on
 OSes that support it) using the optional RS-485 line card, but making that work
@@ -84,13 +84,13 @@ panel setting).
 SECURITY CONSIDERATIONS
 -----------------------
 
-WARNING: In addition to modbus TCP, the built in Ethernet port on these UPSes
+WARNING: In addition to modbus TCP, the built-in Ethernet port on these UPSes
 also speaks other protocols for integration with the vendors' cloud/app
 ecosystem.
 As such, as soon as it acquires an IP address from a DHCP server it will
 attempt to contact remote servers (even if the "IOT" setting has been disabled
 from the front panel).
-Therefore the built in Ethernet port should only be attached to *isolated*
+Therefore the built-in Ethernet port should only be attached to *isolated*
 networks with *no route* to the Internet.
 
 KNOWN ISSUES AND BUGS
