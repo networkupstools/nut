@@ -1454,7 +1454,7 @@ static int start_ups(const char *cmdname, const char *extra) {
 		}
 	}
 
-	log_instcmd_powerstate(INSTCMD_POWERSTATE_MAYBE, cmdname, extra);
+	upslog_INSTCMD_POWERSTATE_MAYBE(cmdname, extra);
 	if (!auto_reboot(1)) {
 		upslogx(LOG_ERR, "%s: could not set or confirm "
 			"ups.start.auto, not setting the restart delay",
