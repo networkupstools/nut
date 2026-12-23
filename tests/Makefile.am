@@ -280,6 +280,15 @@ EXTRA_DIST += getvaluetest.c hidparser.c nutdrv_qx_cypress_utest.c
 endif !WITH_USB
 EXTRA_DIST += driver-stub-usb.c
 
+TESTS += failover_utest
+failover_utest_SOURCES = failover_utest.c
+failover_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+failover_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+failover_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la -lm
+failover_utest_CFLAGS = $(AM_CFLAGS) -I$(top_srcdir)/tests -DDRIVERS_MAIN_WITHOUT_MAIN=1
+
 TESTS += bcmxcp_runtime_low_utest
 bcmxcp_runtime_low_utest_SOURCES = bcmxcp_runtime_low_utest.c
 bcmxcp_runtime_low_utest_LDADD = $(top_builddir)/common/libcommonversion.la
