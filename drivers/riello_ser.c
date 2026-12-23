@@ -1314,8 +1314,6 @@ void upsdrv_updateinfo(void)
 		dstate_setinfo("output.L3.current", "%u", DevData.Iout3);
 	}
 
-	poll_interval = 2;
-
 	countlost = 0;
 
 /*	if (get_ups_statuscode() != 0)

@@ -921,6 +921,9 @@ https://github.com/networkupstools/nut/milestone/13
 
  - `riello_usb`, `riello_ser` driver updates:
     * riello_usb, riello_ser: report NAK on RE as failure [issue #3546]
+    * Do not reset `poll_interval` to 2 seconds on every `upsdrv_updateinfo()`
+      call, so the `pollinterval` setting from `ups.conf` is honoured (it was
+      silently ignored; `driver.parameter.pollinterval` always reported 2).
 
  - `usbhid-ups` driver updates:
     * When reconnecting, report success more visibly (not only in debug), and
