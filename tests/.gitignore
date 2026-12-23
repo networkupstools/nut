@@ -29,6 +29,9 @@
 /ecoflow_cdc_protocol_utest
 /ecoflow_cdc_protocol_utest.log
 /ecoflow_cdc_protocol_utest.trs
+/failover_utest
+/failover_utest.log
+/failover_utest.trs
 /gpiotest
 /gpiotest.log
 /gpiotest.trs

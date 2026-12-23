@@ -27,7 +27,7 @@
 #include "upsdrvquery.h"
 
 #define DRIVER_NAME      "UPS Failover Driver"
-#define DRIVER_VERSION   "0.02"
+#define DRIVER_VERSION   "0.03"
 
 upsdrv_info_t upsdrv_info = {
 	DRIVER_NAME,
@@ -201,8 +201,10 @@ void upsdrv_updateinfo(void)
 			primary_candidate->force_dstate_export = 1;
 		}
 		primaries_gone = 0;
-		primaries_gone_time = 0;
 	}
+
+	/* Every period without a primary gets its own 'noprimarytime' */
+	primaries_gone_time = 0;
 
 	if (primary_ups != primary_candidate) {
 		ups_promote_primary(primary_candidate);

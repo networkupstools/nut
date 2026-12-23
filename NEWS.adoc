@@ -65,6 +65,10 @@ https://github.com/networkupstools/nut/milestone/13
       previous value. Such a reload now reports that a driver restart is
       needed, like it did for changed settings. Added an NIT test case.
       [issue #3933, PR #3934]
+    * `failover` driver: every period without a suitable primary now gets
+      its own `noprimarytime`. Previously the time was counted from the start
+      of an earlier short period, so a later one could enter `fsdmode` (and
+      set `FSD`) at once. [issue #3967]
     * `upsdrvctl shutdown` without a device name now also shuts down devices
       with `sdorder` above 0. The list was walked once for the first order
       only, so later orders were skipped. [issue #3793]
