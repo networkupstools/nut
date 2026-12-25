@@ -73,6 +73,13 @@ Changes from 2.8.5 to 2.8.6
   where grouping was intended. The legacy `Set()` argument contract is
   unchanged. [PR #3634]
 
+- On DELPHYS MX and MX elite systems using `socomec_jbus`, `upsmon`
+  can now initiate shutdown as soon as the UPS switches to battery
+  with 15 minutes or less remaining, or if monitoring starts under
+  those conditions. This can affect even brief outages on systems
+  with short backup times. With `ignorelb`, review your thresholds.
+  The driver still reports raw runtime in minutes, not seconds. [PR #3972]
+
 - Consumers of `socomec_jbus` data can now see a stale-data error when
   the UPS fails to return measurements or alarms, including a timeout on
   the first alarm read. An illegal-address reply is tolerated until the

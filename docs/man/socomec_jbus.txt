@@ -104,6 +104,24 @@ Well, it is an alpha release at best, but so far appears to report the UPS
 status reliably. Mostly based on the work of Yifeng Li <tomli@tomli.me> on
 the linkman:huawei-ups2000[8] in that very same source tree.
 
+Power source and low battery
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For DELPHYS MX and MX elite (IDs 515 and 516), the driver reports
+`OB` when the UPS reports the load on battery, even if the remaining
+runtime is unavailable. At 15 minutes or less, including zero, it also
+reports `LB`. With *ignorelb*, the configured thresholds determine
+`LB` instead. The driver passes through the raw runtime in minutes.
+
+Rectifier input or automatic bypass without a load-on-battery indication
+gives `OL`. If the status read fails, neither source is indicated, or
+both automatic bypass and battery are indicated, the driver uses the
+same runtime rules as for other models. A value of 65535 gives `OL`,
+16 through 65534 gives `OB`, and 0 through 15 gives only `LB` before
+*ignorelb* processing. In this last case a newly started
+linkman:upsmon[8] may never see `OB`. With *ignorelb* and no threshold
+crossed, the status can even be empty.
+
 Read failure on some JBUS addresses
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

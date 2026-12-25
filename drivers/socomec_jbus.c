@@ -35,7 +35,7 @@
 #endif
 
 #define DRIVER_NAME	"Socomec jbus driver (libmodbus link type: " NUT_MODBUS_LINKTYPE_STR ")"
-#define DRIVER_VERSION	"0.11"
+#define DRIVER_VERSION	"0.12"
 
 #define CHECK_BIT(var,pos) ((var) & (1<<(pos)))
 #define MODBUS_SLAVE_ID 1
@@ -43,6 +43,7 @@
 
 /* Variables */
 static modbus_t *modbus_ctx = NULL;
+static int delphys_mx = 0;
 
 static int mrir(modbus_t * arg_ctx, int addr, int nb, uint16_t * dest);
 
@@ -95,10 +96,12 @@ void upsdrv_initinfo(void)
 
 		case 515:
 			dstate_setinfo("ups.model", "%s", "DELPHYS MX");
+			delphys_mx = 1;
 			break;
 
 		case 516:
 			dstate_setinfo("ups.model", "%s", "DELPHYS MX elite");
+			delphys_mx = 1;
 			break;
 
 		default:
@@ -139,6 +142,7 @@ void upsdrv_updateinfo(void)
 	static int alarm_block_seen = 0;
 	uint16_t config[32], clock_regs[4], tab_reg[64];
 	int r, clock_read;
+	int on_battery = 0, on_line = 0;
 
 	upsdebugx(2, "upsdrv_updateinfo");
 
@@ -161,10 +165,15 @@ void upsdrv_updateinfo(void)
 
 	if (r == -1) {
 		upsdebugx(2, "Did not receive any data from the UPS at 0x1020 ! Ignoring ? r is %d error %s", r, modbus_strerror(errno));
-		/*
-		dstate_datastale();
-		return;
-		*/
+	} else if (delphys_mx) {
+		/* DELPHYS MP/MX JBUS guide, sections 4 and 6. S05 reports
+		 * the load source even if rectifier input is present (S00).
+		 * S04 and S05 together give conflicting load indications. */
+		if (!CHECK_BIT(tab_reg[0], 5)) {
+			on_line = CHECK_BIT(tab_reg[0], 0) || CHECK_BIT(tab_reg[0], 4);
+		} else if (!CHECK_BIT(tab_reg[0], 4)) {
+			on_battery = 1;
+		}
 	}
 
 	if (CHECK_BIT(tab_reg[0], 0))
@@ -411,16 +420,18 @@ measurements:
 		dstate_setinfo("ambient.1.temperature", "%u", tab_reg[22] );
 	}
 
-	if (tab_reg[23] == 0xFFFF) {
-		/* battery.runtime == 0xFFFF means we're on mains */
+	/* M23 is specified only on battery. Keep the historical runtime
+	 * heuristic for models such as DIGYS without a status block and
+	 * when the current poll gives no unambiguous source. */
+	if (on_line || (!on_battery && tab_reg[23] == 0xFFFF)) {
 		status_set("OL");
-	}
-	else if (tab_reg[23] > BATTERY_RUNTIME_CRITICAL) {
-		/* we still have mora than BATTERY_RUNTIME_CRITICAL min left ? */
-		status_set("OB");
-	}
-	else {
-		status_set("LB");
+	} else {
+		if (on_battery || tab_reg[23] > BATTERY_RUNTIME_CRITICAL) {
+			status_set("OB");
+		}
+		if (tab_reg[23] <= BATTERY_RUNTIME_CRITICAL) {
+			status_set("LB");
+		}
 	}
 
 	/*TODO:
