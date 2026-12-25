@@ -123,8 +123,16 @@ and trigger a "data stale" error. An unreadable measurement block (0x1060)
 also makes the data stale. A failed alarm read (0x1040) has the same
 effect, including a timeout on the first read. The one exception is an
 "Illegal data address" reply for an alarm block that has never been read
-successfully. The next complete poll restores current data. The following
-messages illustrate this sequence in the system log.
+successfully. The next complete poll restores current data.
+
+With `ignorelb`, the driver retries the whole first poll once if the
+alarm or measurement read times out. This gives the driver another
+chance to read the charge or runtime before checking that it can apply
+the configured low-battery threshold. If neither a charge nor a runtime
+value is available with its matching threshold, startup still fails.
+
+The following messages illustrate a stale reading and recovery in the
+system log.
 
     socomec_jbus: ... modbus_read_registers(addr:XXXX, count:Z):
         Illegal data address

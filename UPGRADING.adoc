@@ -79,6 +79,9 @@ Changes from 2.8.5 to 2.8.6
   alarm block has been read successfully.
   A failed clock read leaves `ups.date` and `ups.time` unavailable unless
   the configuration supplies values for them. [PR #3937]
+  With `ignorelb`, an alarm or measurement timeout during the first poll
+  now causes one additional poll before the driver validates the
+  low-battery configuration. [PR #3971]
 
 - `nut-scanner` now prefers the `SONAME` of each dynamically loaded library
   (such as `libusb-1.0.so.0`) over the fully versioned file name it saw at
