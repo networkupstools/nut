@@ -96,7 +96,12 @@ NUT devices (just instance suffix)
 
 *nut-driver-enumerator.sh  --get-service-for-device DEV*::
 Print the full name of service unit which wraps a NUT
-device named `DEV`
+device named `DEV`. On systemd, only regular files are read for saved
+device names. If a named pipe or another non-regular file occupies the
+saved name path for this device's direct or hashed instance, the
+enumerator checks registered instance names instead of trusting a
+mapping saved by another unit. Correct the obstructed path to restore
+historical mappings and allow service configuration updates.
 
 *nut-driver-enumerator.sh  --get-device-for-service SVC*::
 Print the NUT device name for full or instance-suffix name of
@@ -158,7 +163,10 @@ the nut-driver-enumerator service to restart and this would
 propagate to other NUT services that depend on it.
 
 *13*::
-Sections and services differed, and still do not match up
+Sections and services differed, and still do not match up. On systemd this
+also indicates that the enumerator refused a change during its drop-in
+checks. Check the reported paths and ensure that each driver has a directory
+which is not shared with another unit.
 
 *1*::
 Bad inputs, e.g. unrecognized service management framework

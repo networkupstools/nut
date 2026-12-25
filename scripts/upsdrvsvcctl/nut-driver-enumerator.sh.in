@@ -53,7 +53,7 @@
 #                   In default mode, such non-null reconfiguration should cause
 #                   the nut-driver-enumerator service to restart and this would
 #                   propagate to other NUT services that depend on it.
-#               13  Sections and services differed, and still do not match up
+#               13  Sections and services still differ, or systemd drop-in preflight failed
 #               1   Bad inputs, e.g. unrecognized service management framework
 #               2   Absent or unreadable ups.conf file
 #
@@ -419,6 +419,24 @@ ${_SVC}" ; }
     return 1
 }
 
+# Compare complete names without treating shell or regex punctuation specially.
+upslist_has_name() {
+    while IFS= read -r _NAME ; do
+        [ "$1" = "$_NAME" ] && return 0
+    done
+    return 1
+}
+
+upslist_report_missing_savednames() {
+    # Backfill missing DEVICE properties on upgrade. A conflicting value
+    # is unsafe to overwrite here: two instances may share a drop-in.
+    SVCINSTS_WITH_DEVICE=`printf '%s\n' "$SVCINST_PROPS" | awk -F "$TABCHAR" '$2 != "" {print $1}'`
+    for SVCINST in $SVCINSTS ; do
+        printf '%s\n' "$SVCINSTS_WITH_DEVICE" | upslist_has_name "$SVCINST" || echo "$SVCINST"
+    done
+    return 0
+}
+
 upslist_savednames_find_missing() {
     # Verify that all existing service units have a saved DEVICE name
     # Report those that do not have a value there (any value) so we can
@@ -435,14 +453,7 @@ upslist_savednames_find_missing() {
     SVCINST_PROPS="`$hook_findSavedDeviceName`" && [ "${#SVCINST_PROPS}" != 0 ] \
     || { echo $SVCINSTS ; return 2; }
 
-    # Find and report services which do *not* have saved device names in
-    # props (do not report those that have a non-trivial prop value):
-    # whether an empty value or completely absent from the list
-    for SVCINST in $SVCINSTS ; do
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}"'$' >/dev/null && echo "$SVCINST"
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}" >/dev/null || echo "$SVCINST"
-    done
-    return 0
+    upslist_report_missing_savednames
 }
 
 upslist_savednames_find_mismatch() {
@@ -472,17 +483,10 @@ upslist_savednames_find_mismatch() {
     # Find services whose props exist but services themselves do not
     # (e.g. upgrading from some version with different naming patterns)
     echo "$SVCINST_PROPS" | while read SVCINST_PROP DEVNAME_PROP ; do
-        echo "$SVCINSTS" | $EGREP "^${SVCINST_PROP}"'$' >/dev/null || echo "$SVCINST_PROP"
+        printf '%s\n' "$SVCINSTS" | upslist_has_name "$SVCINST_PROP" || echo "$SVCINST_PROP"
     done
 
-    # Find and report services which do *not* have saved device names in
-    # props (do not report those that have a non-trivial prop value):
-    # whether an empty value or completely absent from the list
-    for SVCINST in $SVCINSTS ; do
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}"'$' >/dev/null && echo "$SVCINST"
-        echo "$SVCINST_PROPS" | $EGREP "^${SVCINST}${TABCHAR}" >/dev/null || echo "$SVCINST"
-    done
-    return 0
+    upslist_report_missing_savednames
 }
 
 upsconf_getSection_content() {
@@ -819,8 +823,12 @@ smf_validInstanceName() {
 }
 smf_validInstanceSuffixName() {
     case "$1" in
-        *:*) echo "$1" | $SED 's,^.*:\([^:]*\)$,\1,' ;;
-        *)   echo "$1" ;;
+        *:*) # Accept the full NUT FMRI and its service-path abbreviations.
+            case "$SVCNAME_SMF" in
+                "${1%:*}"|"svc:${1%:*}"|*/"${1%:*}") printf '%s\n' "${1##*:}" ;;
+                *) return 1 ;;
+            esac ;;
+        *) printf '%s\n' "$1" ;;
     esac
 }
 smf_registerInstance() {
@@ -1097,7 +1105,13 @@ systemd_validInstanceName() {
     echo "MD5_`calc_md5 \"$1\"`"
 }
 systemd_validInstanceSuffixName() {
-    echo "$1" | $SED -e 's,^.*@,,' -e 's,\.service$,,'
+    case "$1" in
+        "$SVCNAME_SYSTEMD"@*)
+            _SUFFIX="${1#*@}"
+            printf '%s\n' "${_SUFFIX%.service}" ;;
+        *@*) return 1 ;;
+        *) printf '%s\n' "$1" ;;
+    esac
 }
 systemd_registerInstance() {
     # Instance is registered by device section name; ultimate name in systemd may differ
@@ -1184,7 +1198,7 @@ systemd_registerInstance() {
         [ -n "$DEPREQ" ] || DEPREQ="#Wants"
         log_info "Adding '$DEPREQ'+After dependency for '$SVCINST' on '$DEPSVC'..."
         mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$SVCINST.service.d" && \
-        cat > "${SYSTEMD_CONFPATH}/nut-driver@$SVCINST.service.d/nut-driver-enumerator-generated.conf" <<EOF
+        systemd_writeDropin "${SYSTEMD_CONFPATH}/nut-driver@$SVCINST.service.d/nut-driver-enumerator-generated.conf" <<EOF
 # Customization generated `date -u` by nut-driver-enumerator for NUT device '$DEVICE'
 # DO NOT EDIT: This file would be removed or overwritten by that service
 [Unit]
@@ -1205,6 +1219,139 @@ EOF
         log_info "Started instance: 'nut-driver@$SVCINST' for NUT configuration section '$DEVICE'"
     fi
 }
+# The four files generated by NDE have per-instance contents. Other drop-ins
+# in the same directory may be managed independently by the administrator.
+SYSTEMD_GENERATED_DROPINS="nut-driver-enumerator-generated.conf
+nut-driver-enumerator-generated-checksum.conf
+nut-driver-enumerator-generated-devicename.conf
+nut-driver-enumerator-generated-doclink.conf"
+
+systemd_isUnitDropinDir() {
+    _TYPE="${1##*/}"; _TYPE="${_TYPE%.d}"
+    case "${_TYPE##*.}" in
+        service|socket|device|mount|automount|swap|target|path|timer|slice|scope|snapshot|busname) return 0 ;;
+    esac
+    return 1
+}
+# Only use a plain path list from clients that escape or quote unusual
+# paths. Earlier clients joined raw paths with spaces, losing boundaries.
+systemd_unitPaths() {
+    if _PATHS=`/bin/systemctl show -p UnitPath`; then
+        case "$_PATHS" in
+            UnitPath=/*)
+                _ROOTS=`printf '%s\n' "${_PATHS#UnitPath=}" | awk '
+                    NR != 1 || $0 !~ /^\/[a-zA-Z0-9_@.+\/-]*( \/[a-zA-Z0-9_@.+\/-]*)*$/ { exit 1 }
+                    { for (i = 1; i <= NF; i++) print $i }
+                '` && /bin/systemctl --version | awk '
+                    NR == 1 { ok = ($1 == "systemd" && $2 ~ /^[0-9]+$/ && $2 + 0 >= 219) }
+                    END { exit !ok }
+                ' && { printf '%s\n' "$_ROOTS"; return 0; } ;;
+        esac
+    fi
+    _PATHS=`busctl --system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager UnitPath` || return 1
+    printf '%s\n' "$_PATHS" | awk '
+        NR != 1 || !match($0, /^as [1-9][0-9]* /) { exit 1 }
+        {
+            count = $2
+            rest = substr($0, RLENGTH + 1)
+            for (i = 1; i <= count; i++) {
+                if (!match(rest, /^"\/([^"\\]|\\["\\\047])*"/)) exit 1
+                path = substr(rest, 2, RLENGTH - 2)
+                rest = substr(rest, RLENGTH + 1)
+                # busctl C-quotes these characters. Refuse other escapes
+                # rather than silently inspecting a different directory.
+                while (match(path, /\\./)) {
+                    printf "%s%s", substr(path, 1, RSTART - 1), substr(path, RSTART + 1, 1)
+                    path = substr(path, RSTART + 2)
+                }
+                print path
+                if (i < count && !sub(/^ /, "", rest)) exit 1
+            }
+            if (length(rest)) exit 1
+        }
+        END { if (NR != 1) exit 1 }
+    '
+}
+
+# Compare links in this load root against writable NUT directories, and
+# links from writable NUT directories against unit directories in this root.
+systemd_checkRootDirs() {
+    _ROOT="$1"
+    for _LINK in "$_ROOT"/*.d "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d ; do
+        [ -L "$_LINK" ] && systemd_isUnitDropinDir "$_LINK" || continue
+        case "$_LINK" in
+            "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d)
+                set -- "$_ROOT"/*.d ;;
+            *)
+                if [ ! -e "$_LINK" ]; then
+                    # Registering a NUT instance may activate a dangling
+                    # link belonging to another unit, even in another root.
+                    _TARGET=`readlink -f "$_LINK"` || continue
+                    case "${_TARGET##*/}" in
+                        nut-driver@*.service.d)
+                            [ "${_TARGET##*/}" != "${_LINK##*/}" ] || continue
+                            env test "${_TARGET%/*}" -ef "$SYSTEMD_CONFPATH" || continue
+                            log_error "Creating '$_TARGET' would also supply drop-ins for '$_LINK'"
+                            return 1 ;;
+                    esac
+                    continue
+                fi
+                set -- "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d ;;
+        esac
+        for _DIR do
+            [ "${_LINK##*/}" != "${_DIR##*/}" ] && systemd_isUnitDropinDir "$_DIR" || continue
+            env test "$_LINK" -ef "$_DIR" || continue
+            log_error "Cannot manage per-instance drop-ins: '$_LINK' and '$_DIR' share a directory"
+            return 1
+        done
+    done
+    return 0
+}
+
+systemd_checkInstanceDirs() {
+    for _DIR in "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d ; do
+        if { [ -e "$_DIR" ] || [ -L "$_DIR" ]; } && [ ! -d "$_DIR" ]; then
+            log_error "NUT drop-in path '$_DIR' is not a directory"
+            return 1
+        fi
+    done
+
+    _ROOTS=`systemd_unitPaths` || {
+        log_error "Cannot determine the system manager's UnitPath property"
+        return 1
+    }
+    systemd_checkRootDirs "$SYSTEMD_CONFPATH" || return 1
+    while IFS= read -r _ROOT ; do
+        [ "$_ROOT" != "$SYSTEMD_CONFPATH" ] && [ -d "$_ROOT" ] || continue
+        systemd_checkRootDirs "$_ROOT" || return 1
+    done <<EOF
+${_ROOTS}
+EOF
+
+    for _NAME in $SYSTEMD_GENERATED_DROPINS ; do
+        for _FILE in "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/"$_NAME" ; do
+            if [ -L "$_FILE" ] || { [ -e "$_FILE" ] && [ ! -f "$_FILE" ]; }; then
+                log_error "Cannot manage symbolic link or non-regular NDE drop-in: '$_FILE'"
+                return 1
+            fi
+        done
+    done
+    return 0
+}
+
+systemd_writeDropin() (
+    # Replace an existing file without changing hard-linked backup copies.
+    # Keep its mode and ownership, including for unprivileged metadata readers.
+    if [ ! -f "$1" ]; then
+        cat > "$1"
+        return
+    fi
+    _TMP=`mktemp "$1.XXXXXX"` || return 1
+    trap 'rm -f "$_TMP"' 0
+    trap 'exit 1' 1 2 15
+    cp -p "$1" "$_TMP" && cat > "$_TMP" && mv -f "$_TMP" "$1"
+)
+
 systemd_unregisterInstance() {
     log_info "Removing instance: 'nut-driver@$1' ..."
     $TIMEOUT_CMD $TIMEOUT_ARGS /bin/systemctl stop 'nut-driver@'"$1".service || \
@@ -1212,7 +1359,14 @@ systemd_unregisterInstance() {
     $TIMEOUT_CMD $TIMEOUT_ARGS /bin/systemctl stop 'nut-driver@'"$1".service || false
 
     /bin/systemctl disable 'nut-driver@'"$1".service
-    rm -rf "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d"
+    _DIR="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d"
+    if [ -d "$_DIR" ]; then
+        for _NAME in $SYSTEMD_GENERATED_DROPINS ; do
+            rm -f "$_DIR/$_NAME" || return 1
+        done
+        # Keep administrator overrides and a symlink to a dedicated directory.
+        [ -L "$_DIR" ] || rmdir "$_DIR" 2>/dev/null || true
+    fi
     /bin/systemctl reset-failed 'nut-driver@'"$1".service
 }
 systemd_refreshSupervizor() {
@@ -1233,17 +1387,59 @@ systemd_getSavedMD5() {
     && $GREP "Environment='$PROP=" "${PROPFILE}" | $SED -e "s,^Environment='$PROP=,," -e "s,'\$,," \
     || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
 }
+# A generated drop-in records exactly one DEVICE, optionally double-quoted.
+systemd_readSavedDeviceName() {
+    awk -v prefix="Environment='DEVICE=" '
+        index($0, prefix) == 1 && substr($0, length($0)) == "\047" {
+            name = substr($0, length(prefix) + 1, length($0) - length(prefix) - 1)
+            if (name ~ /^".*"$/) name = substr(name, 2, length(name) - 2)
+            count++
+        }
+        END { if (count != 1 || name == "") exit 1; print name }
+    ' "$1"
+}
 systemd_findSavedDeviceName() {
     # Returns long service instance name which has DEVICE=="$1"
     # For empty "$1" returns a list of all recorded "SVC<TAB>DEVICE"
-    if [ -z "$1" ]; then
-        $GREP -H "Environment='DEVICE=" \
-            "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf \
+    _REQUESTED="$1"
+    set --
+    for _FILE in "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf ; do
+        if [ -f "$_FILE" ]; then
+            set -- "$@" "$_FILE"
+        elif [ -n "$_REQUESTED" ] && [ -e "$_FILE" ]; then
+            # If this device's own file is obstructed, a copy in another
+            # unit would look unique. Fall back to registered names.
+            _DIR="${_FILE%/*}"
+            _UNIT="${_DIR##*/}"
+            [ "$_UNIT" != "$SVCNAME_SYSTEMD@$_REQUESTED.service.d" ] || return 0
+            case "$_UNIT" in
+                "$SVCNAME_SYSTEMD"@MD5_*)
+                    _HASH=`systemd_validInstanceName "$_REQUESTED"`
+                    [ "$_UNIT" != "$SVCNAME_SYSTEMD@$_HASH.service.d" ] || return 0 ;;
+            esac
+        fi
+    done
+    # Never open a FIFO or let grep read stdin when no regular files remain.
+    [ "$#" -gt 0 ] || return 0
+    if [ -z "$_REQUESTED" ]; then
+        $GREP -H "Environment='DEVICE=" "$@" \
         | $SED 's|^'"${SYSTEMD_CONFPATH}"'/\(nut-driver@[^/]*\.service\)\.d/.*DEVICE='"[\"']*\([^\"']*\)[\"']*"'$|\1\t\2|'
     else
-        $EGREP -H "Environment='DEVICE=($1|\"$1\")'" \
-            "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf \
-        | $SED 's|^'"${SYSTEMD_CONFPATH}"'/\(nut-driver@[^/]*\.service\)\.d/.*$|\1|'
+        $GREP -Fxl -e "Environment='DEVICE=$_REQUESTED'" -e "Environment='DEVICE=\"$_REQUESTED\"'" "$@" \
+        | while IFS= read -r _FILE ; do
+            _NAME=`systemd_readSavedDeviceName "$_FILE"` || continue
+            [ "$_NAME" = "$_REQUESTED" ] || continue
+            _DIR="${_FILE%/*}"
+            _UNIT="${_DIR##*/}"
+            if [ "$_UNIT" != "$SVCNAME_SYSTEMD@$_REQUESTED.service.d" ]; then
+                # A foreign unit sharing this file cannot own a NUT mapping.
+                for _OTHER in "${SYSTEMD_CONFPATH}"/*.service.d/nut-driver-enumerator-generated-devicename.conf ; do
+                    case "${_OTHER%/*}" in */nut-driver@*.service.d) continue ;; esac
+                    env test "$_OTHER" -ef "$_FILE" && continue 2
+                done
+            fi
+            printf '%s\n' "${_UNIT%.d}"
+        done
     fi
 }
 systemd_getSavedDeviceName() {
@@ -1253,9 +1449,16 @@ systemd_getSavedDeviceName() {
     [ -n "$1" ] || { echo ""; return 0; }
     PROP="DEVICE"
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-devicename.conf"
-    [ -s "${PROPFILE}" ] \
-    && $GREP "Environment='$PROP=" "${PROPFILE}" | $SED -e "s,^Environment='$PROP=,," -e "s,'\$,," -e 's,^"\(.*\)"$,\1,' \
+    [ -f "${PROPFILE}" ] && [ -s "${PROPFILE}" ] \
     || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
+    SAVED_DEVICE=`systemd_readSavedDeviceName "$PROPFILE"` || return 1
+    if [ "$SAVED_DEVICE" != "$1" ]; then
+        # A copied drop-in can give two NUT instances the same DEVICE.
+        # Unique historical mappings (including MD5 instances) remain valid.
+        _OWNERS=`systemd_findSavedDeviceName "$SAVED_DEVICE"` || return 1
+        [ "$_OWNERS" = "$SVCNAME_SYSTEMD@$1.service" ] || return 1
+    fi
+    printf '%s\n' "$SAVED_DEVICE"
 }
 systemd_setSavedDeviceName() {
     # Save device (config section) name $2 into service instance $1
@@ -1263,7 +1466,7 @@ systemd_setSavedDeviceName() {
     log_info "Saving device (config section) name $2 into service instance $1..."
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-devicename.conf"
     mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d" && \
-    cat > "${PROPFILE}" << EOF
+    systemd_writeDropin "${PROPFILE}" << EOF
 [Service]
 Environment='DEVICE="$2"'
 EOF
@@ -1278,7 +1481,7 @@ systemd_setDocLink() {
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-doclink.conf"
     mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d" && \
     __DRV="`upsconf_getDriver \"$2\"`"
-    cat > "${PROPFILE}" << EOF
+    systemd_writeDropin "${PROPFILE}" << EOF
 [Unit]
 Documentation=man:${__DRV}(@MAN_SECTION_CMD_SYS@)
 Documentation=${NUT_WEBSITE_BASE}/docs/man/${__DRV}.html
@@ -1294,7 +1497,7 @@ systemd_setSavedMD5() {
     log_info "Saving checksum value $2 into service instance $1..."
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-checksum.conf"
     mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d" && \
-    cat > "${PROPFILE}" << EOF
+    systemd_writeDropin "${PROPFILE}" << EOF
 [Service]
 Environment='$PROP=$2'
 EOF
@@ -1582,6 +1785,8 @@ nut_driver_enumerator_main() {
        fi \
     && [ "$RESTART_ALL" = no ] && return 0
 
+    [ "$SERVICE_FRAMEWORK" != systemd ] || systemd_checkInstanceDirs || return 13
+
     # Check list of devices with new section contents (per checksum) as
     # compared to older runs (stashed in service instance configurations).
     if [ "${#NEW_CHECKSUM}" = 0 ]; then
@@ -1700,6 +1905,7 @@ nut_driver_enumerator_full_reconfigure() {
     # but this one removes all service instances and
     # defines current mappings from scratch after that
     upslist_readFile_once || return $?
+    [ "$SERVICE_FRAMEWORK" != systemd ] || systemd_checkInstanceDirs || return 13
     upslist_readSvcs "before manipulations"
 
     if [ "${#UPSLIST_SVCS}" != 0 ]; then
@@ -1833,8 +2039,9 @@ get_device_for_service() {
     case "$SVC" in
         MD5_*) ;; # fall through to the bulk of code
         *)  upslist_readFile_once || return $?
-            echo "$UPSLIST_FILE" | $EGREP "^$SVC\$"
-            return $?
+            printf '%s\n' "$UPSLIST_FILE" | upslist_has_name "$SVC" || return 1
+            printf '%s\n' "$SVC"
+            return 0
             ;;
     esac
 
@@ -1842,7 +2049,7 @@ get_device_for_service() {
     FINAL_RES=0
     list_services_for_devices_once && [ "${#SVCS_DEVS_LIST}" != 0 ] || FINAL_RES=$?
     if [ "$FINAL_RES" = 0 ]; then
-        echo "$SVCS_DEVS_LIST" | $GREP "$SVC" | ( \
+        printf '%s\n' "$SVCS_DEVS_LIST" | ( \
             while read _SVC _DEV ; do
                 _SVC="`$hook_validInstanceSuffixName \"${_SVC}\"`" || exit
                 [ "${_SVC}" = "${SVC}" ] && echo "${_DEV}" && exit 0
@@ -1860,7 +2067,11 @@ get_service_for_device() {
     # (NOTE: saved value is assumed to be valid if present)
     if [ "${USE_SAVEDSVC-}" != false ]; then
         SAVEDSVC="`$hook_findSavedDeviceName \"$DEV\"`" || SAVEDSVC=""
-        [ "${#SAVEDSVC}" = 0 ] || { echo "$SAVEDSVC" ; return 0 ; }
+        case "$SAVEDSVC" in
+            ""|*'
+'*) ;; # Missing or ambiguous metadata: check registered instance names below
+            *) printf '%s\n' "$SAVEDSVC" ; return 0 ;;
+        esac
     fi
 
     # Trawl all the data we have...
@@ -1919,6 +2130,7 @@ update_upslist_savednames_find_missing() {
 
     # Go over services with no device value saved into properties,
     # and write the values learned from mapping above
+    [ "$SERVICE_FRAMEWORK" != systemd ] || systemd_checkInstanceDirs || return 13
     _MISSING_RES=0
     for SVCINST in $SVCINSTS_NO_DEVICE ; do
         _DEV="`printf '%s\n' \"$SVCS_DEVS_LIST\" | awk '( \$1 == \"'\"${SVCINST}\"'\" ) {print \$NF}'`"

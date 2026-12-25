@@ -221,6 +221,11 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   usual reconciliation, including driver restarts; subsequent checks of
   unchanged configuration remain stable. [PR #3635]
 
+- When querying `nut-driver-enumerator.sh --get-device-for-service`, use the
+  NUT driver service name or its instance suffix. A qualified name for an
+  unrelated systemd or SMF service now fails even when its instance suffix
+  matches a configured device. [PR #3936]
+
 - The `powervar_cx_usb`, `tripplite_usb` drivers used a built-in limit on
   reconnection attempts after which they exited ('60' and '10' respectively).
   This was revised to follow the new common setting `reconnect_max_tries`,
@@ -368,6 +373,22 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   re-enter the password and recreate the favorite. Earlier versions could
   write a previously loaded password back to the favorites file as plain
   text when another favorite was added or removed. [issue #3732, PR #3848]
+
+- On systemd, administrator overrides in `nut-driver@<instance>.service.d`
+  survive reconfiguration and apply again if the instance name is reused.
+  Each instance needs a separate directory, which may be a symbolic link
+  to a dedicated directory. Put overrides common to all NUT drivers in
+  `nut-driver@.service.d/`. A foreground `nut-driver-enumerator.sh --reconfigure`
+  exits with status 13 before changing units if a NUT drop-in path exists but
+  is not a directory, its link is broken, or a generated name is a symbolic
+  link or non-regular file. A symbolic link must not make the directory serve
+  a different unit in any of the system manager's unit load paths. This also
+  applies to a link from another unit to a missing NUT instance directory,
+  even if the instance is absent from `ups.conf`. NDE queries the manager
+  with `systemctl` and uses `busctl get-property` if the client is older
+  than version 219 or the path list is unavailable or requires quoting. If it cannot determine the paths, it refuses changes.
+  Correct the reported problem and rerun the command. If an older run wrote
+  NDE files into a peer's directory, inspect them before reloading systemd. [PR #3938]
 
 - Manual page name for `generic_gpio_libgpiod` driver was fixed to match its
   name (previously the document base file name could have been `generic_gpio`).
