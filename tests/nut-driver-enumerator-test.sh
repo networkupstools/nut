@@ -89,7 +89,7 @@ callSHELL() {
 }
 
 callNDE() {
-    callSHELL $NDE "$@"
+    callSHELL "$NDE" "$@"
 }
 
 callG2V() (
@@ -495,6 +495,172 @@ testcase_backticks_cmd_escaped() {
 EOF
 }
 
+callNDE_dropins() (
+    # Exercise the real reconfiguration path with a private systemctl recorder.
+    # The normal selftest framework deliberately skips systemd's file operations.
+    TESTROOT="`cd \"$BUILDDIR\" && pwd`" || exit 1
+    TMP="`mktemp -d \"$TESTROOT/nde-dropins.XXXXXX\"`" || exit 1
+    trap 'rm -rf "$TMP"' 0
+    trap 'exit 1' 1 2 15
+    SYSTEMD_CONFPATH="$TMP/units"
+    NUT_CONFPATH="$TMP"
+    NUT_DRIVER_ENUMERATOR_CONF="$TMP/recorder.conf"
+    UPSCONF="$TMP/ups.conf"
+    SERVICE_FRAMEWORK=systemd
+    REPORT_RESTART_42=no
+    AUTO_START=no
+    TIMEOUT_CMD=""
+    SUDO=false
+    export SYSTEMD_CONFPATH NUT_CONFPATH NUT_DRIVER_ENUMERATOR_CONF UPSCONF
+    export SERVICE_FRAMEWORK REPORT_RESTART_42 AUTO_START TIMEOUT_CMD SUDO
+    OTHER_ROOT="$TMP/extra units"
+    mkdir "$SYSTEMD_CONFPATH" "$OTHER_ROOT" || exit 1
+    # Present the manager's UnitPath even on a host without systemd.
+    cat > "$TMP/busctl" <<'EOF'
+#!/bin/sh
+case "$#:$*" in
+    '6:--system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager UnitPath')
+        printf '%s\n' "$SYSTEMD_CONFPATH" "$NUT_CONFPATH/extra units" |
+            awk 'BEGIN { printf "as 2" }
+                { gsub(/["\\]/, "\\\\&"); printf " \"%s\"", $0 }
+                END { print "" }' ;;
+    *) exit 1 ;;
+esac
+EOF
+    chmod +x "$TMP/busctl" || exit 1
+    PATH="$TMP:$PATH"
+    export PATH
+    sed -e 's|/usr/bin/systemctl|record_manager|g' -e 's|/bin/systemctl|record_manager|g' \
+        "$NDE" > "$TMP/nde" || exit 1
+    # Reject a new manager invocation until the recorder accounts for it.
+    if sed '/^[[:space:]]*#/d' "$TMP/nde" | $EGREP 'systemctl|/busctl' >/dev/null ; then
+        echo "Unrecognized manager invocation in test copy" >&2
+        exit 1
+    fi
+    NDE="$TMP/nde"
+    cat > "$NUT_DRIVER_ENUMERATOR_CONF" <<'EOF'
+record_manager() {
+    case "$1" in
+        show) # Leave UnitPath empty to exercise the typed busctl reply.
+              [ x"$*" != x"show -p UnitPath" ] || return 0
+              if [ -s "$NUT_CONFPATH/unit" ]; then
+                  printf 'Id=%s\n' "`cat \"$NUT_CONFPATH/unit\"`"
+              fi ;;
+        enable) echo "$2" > "$NUT_CONFPATH/unit" ;;
+        disable) rm -f "$NUT_CONFPATH/unit" ;;
+        stop|reset-failed|daemon-reload) ;;
+        *) return 1 ;;
+    esac
+    [ "$1" = show ] || echo "$*" >> "$NUT_CONFPATH/actions"
+}
+EOF
+    # A late error can also return 13. Check that the service and its file
+    # were left alone before accepting the refusal.
+    expect_refusal() {
+        : > "$TMP/actions" || return 1
+        callNDE --reconfigure >/dev/null
+        [ $? = 13 ] && [ ! -s "$TMP/actions" ] && cmp "$TMP/expected" "$1"
+    }
+    echo retained > "$TMP/expected" || exit 1
+    printf '[rack]\ndriver=usbhid-ups\nport=auto\n' > "$UPSCONF" || exit 1
+    DIR="$SYSTEMD_CONFPATH/nut-driver@rack.service.d"
+    mkdir -p "$DIR/local" || exit 1
+    echo keep > "$DIR/override.conf" || exit 1
+    echo nested > "$DIR/local/notes" || exit 1
+    callNDE --reconfigure >/dev/null || exit 1
+    [ -s "$DIR/nut-driver-enumerator-generated.conf" ] || exit 1
+    NAME="$DIR/nut-driver-enumerator-generated-devicename.conf"
+    : > "$NAME"
+    if ln "$NAME" "$TMP/backup" 2>/dev/null ; then
+        callNDE update_upslist_savednames_find_missing >/dev/null || exit 1
+        [ -s "$NAME" ] && [ ! -s "$TMP/backup" ] || exit 1
+    else
+        echo "Skipping hard-link check on this test filesystem" >&2
+    fi
+    callNDE --reconfigure >/dev/null || exit 1
+    [ x"`cat \"$DIR/override.conf\"`" = xkeep ] && [ x"`cat \"$DIR/local/notes\"`" = xnested ] || exit 1
+    # Neither an instance nor the template may have a file in place of its
+    # drop-in directory. Refuse both before touching the registered instance.
+    for OCCUPIED in "$DIR" "$SYSTEMD_CONFPATH/nut-driver@.service.d" ; do
+        mv "$OCCUPIED" "$TMP/saved-dir" && cp "$TMP/expected" "$OCCUPIED" || exit 1
+        expect_refusal "$OCCUPIED" || exit 1
+        rm "$OCCUPIED" && mv "$TMP/saved-dir" "$OCCUPIED" || exit 1
+    done
+    if ln -s "$DIR" "$SYSTEMD_CONFPATH/nut-driver@peer.service.d" &&
+       [ -L "$SYSTEMD_CONFPATH/nut-driver@peer.service.d" ]; then
+        : > "$TMP/actions"
+        callNDE >/dev/null || exit 1
+        [ ! -s "$TMP/actions" ] || exit 1
+        callNDE --reconfigure >/dev/null
+        [ $? = 13 ] && [ ! -s "$TMP/actions" ] || exit 1
+        rm "$SYSTEMD_CONFPATH/nut-driver@peer.service.d" || exit 1
+        # A unit in a different manager search root can link to this
+        # directory, or the instance can link to that other unit's directory.
+        PEER="$OTHER_ROOT/other.service.d"
+        cp "$TMP/expected" "$NAME" && ln -s "$DIR" "$PEER" || exit 1
+        expect_refusal "$NAME" && [ -L "$PEER" ] || exit 1
+        rm "$PEER" && mv "$DIR" "$PEER" && ln -s "$PEER" "$DIR" || exit 1
+        expect_refusal "$NAME" && [ -L "$DIR" ] || exit 1
+        rm "$DIR" && mv "$PEER" "$DIR" || exit 1
+
+        # The same unit name in two roots can refer to its own directory.
+        PEER="$OTHER_ROOT/nut-driver@rack.service.d"
+        ln -s "$DIR" "$PEER" && callNDE --reconfigure >/dev/null || exit 1
+        [ -L "$PEER" ] && [ -s "$NAME" ] && rm "$PEER" || exit 1
+        : > "$TMP/actions"
+        rm "$NAME" && ln -s override.conf "$NAME" || exit 1
+        callNDE --reconfigure >/dev/null
+        [ $? = 13 ] && [ ! -s "$TMP/actions" ] && [ -L "$NAME" ] || exit 1
+        rm "$NAME" || exit 1
+        mv "$DIR" "$TMP/private.service.d" && ln -s "$TMP/private.service.d" "$DIR" || exit 1
+    else
+        echo "Skipping symlink checks on this test filesystem" >&2
+    fi
+    : > "$UPSCONF"
+    callNDE --reconfigure >/dev/null || exit 1
+    [ ! -s "$TMP/unit" ] && [ x"`cat \"$DIR/override.conf\"`" = xkeep ] &&
+        [ x"`cat \"$DIR/local/notes\"`" = xnested ] || exit 1
+    for FILE in "$DIR"/nut-driver-enumerator-generated*.conf ; do
+        [ ! -e "$FILE" ] || exit 1
+    done
+    [ ! -d "$TMP/private.service.d" ] || [ -L "$DIR" ] || exit 1
+
+    # Retire a second instance with only generated files.
+    DIR="$SYSTEMD_CONFPATH/nut-driver@bare.service.d"
+    for KIND in directory symlink ; do
+        printf '[bare]\ndriver=usbhid-ups\nport=auto\n' > "$UPSCONF" || exit 1
+        if [ x"$KIND" = xsymlink ]; then
+            [ -d "$TMP/private.service.d" ] || break
+            # Creating the instance must not activate another unit's link.
+            if readlink -f "$DIR" >/dev/null 2>&1 ; then
+                ALIAS="$SYSTEMD_CONFPATH/other.service.d"
+                ln -s "$DIR" "$ALIAS" || exit 1
+                : > "$TMP/actions"
+                callNDE --reconfigure >/dev/null
+                [ $? = 13 ] && [ ! -s "$TMP/actions" ] && [ ! -e "$DIR" ] || exit 1
+                rm "$ALIAS" || exit 1
+            fi
+            # A dangling link must survive refusal and work once repaired.
+            ln -s "$TMP/target" "$DIR" || exit 1
+            : > "$TMP/actions"
+            callNDE --reconfigure >/dev/null
+            [ $? = 13 ] && [ ! -s "$TMP/actions" ] && [ -L "$DIR" ] && [ ! -e "$DIR" ] || exit 1
+            mkdir "$TMP/target" || exit 1
+        fi
+        callNDE --reconfigure >/dev/null || exit 1
+        [ -s "$DIR/nut-driver-enumerator-generated.conf" ] || exit 1
+        : > "$UPSCONF"
+        callNDE --reconfigure >/dev/null || exit 1
+        if [ x"$KIND" = xdirectory ]; then
+            [ ! -e "$DIR" ] && [ ! -L "$DIR" ] || exit 1
+        else
+            # Only the test removes the empty target, after checking the link.
+            [ -L "$DIR" ] && [ -d "$DIR" ] || exit 1
+            rm "$DIR" && rmdir "$TMP/target" || exit 1
+        fi
+    done
+)
+
 testcase_backticks() {
     run_testcase_generic testcase_backticks_cmd_natural \
         "Backticks wrapped in doublequotes, with doublequoted text inside (can fail on some interpreters)" '*' \
@@ -811,6 +977,7 @@ testsuite() {
     testcase_upslist_debug
     # Something very different
     testcase_backticks
+    run_testcase_generic callNDE_dropins "Preserve systemd instance drop-ins" 0 ""
     testcase_gitlog2version
     testcase_semver_compare
 }
