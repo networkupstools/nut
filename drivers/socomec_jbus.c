@@ -35,7 +35,7 @@
 #endif
 
 #define DRIVER_NAME	"Socomec jbus driver (libmodbus link type: " NUT_MODBUS_LINKTYPE_STR ")"
-#define DRIVER_VERSION	"0.11"
+#define DRIVER_VERSION	"0.12"
 
 #define CHECK_BIT(var,pos) ((var) & (1<<(pos)))
 #define MODBUS_SLAVE_ID 1
@@ -137,11 +137,15 @@ static void unavailable(const char *name)
 void upsdrv_updateinfo(void)
 {
 	static int alarm_block_seen = 0;
+	static int first_poll = 1;
 	uint16_t config[32], clock_regs[4], tab_reg[64];
 	int r, clock_read;
+	int retry_timeout = first_poll && dstate_getinfo("driver.flag.ignorelb");
 
+	first_poll = 0;
 	upsdebugx(2, "upsdrv_updateinfo");
 
+poll_again:
 	status_init();
 
 	/* ups configuration */
@@ -231,8 +235,7 @@ void upsdrv_updateinfo(void)
 		if (!alarm_block_seen && errno == EMBXILADD) {
 			goto measurements;
 		}
-		dstate_datastale();
-		return;
+		goto read_failed;
 	}
 	alarm_block_seen = 1;
 	alarm_init();
@@ -337,8 +340,7 @@ measurements:
 	/* measurements */
 	r = mrir(modbus_ctx, 0x1060, 48, tab_reg);
 	if (r == -1) {
-		dstate_datastale();
-		return;
+		goto read_failed;
 	}
 
 	dstate_setinfo("input.voltage", "%u", config[0]);
@@ -444,8 +446,17 @@ measurements:
 	}
 	status_commit();
 	dstate_dataok();
-
 	return;
+
+read_failed:
+	/* The core validates ignorelb immediately after the first poll.
+	 * Give it one more chance to obtain a complete battery sample. */
+	if (retry_timeout && errno == ETIMEDOUT && !exit_flag) {
+		retry_timeout = 0;
+		upslogx(LOG_INFO, "Initial read timed out; retrying the poll for ignorelb");
+		goto poll_again;
+	}
+	dstate_datastale();
 }
 
 void upsdrv_shutdown(void)
@@ -514,9 +525,11 @@ static int mrir(modbus_t * arg_ctx, int addr, int nb, uint16_t * dest)
 	}
 
 	/*r = modbus_read_input_registers(arg_ctx, addr, nb, dest);*/
+	/* Some libmodbus backends can fail without setting errno. */
+	errno = 0;
 	r = modbus_read_registers(arg_ctx, addr, nb, dest);
 	if (r == -1) {
-		int err = errno;
+		int err = errno ? errno : EIO;
 		upslogx(LOG_ERR, "mrir: modbus_read_registers(addr:%d, count:%d): %s (%s)", addr, nb, modbus_strerror(err), device_path);
 		errno = err;
 	}
