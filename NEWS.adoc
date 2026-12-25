@@ -52,6 +52,11 @@ https://github.com/networkupstools/nut/milestone/13
       because the report descriptor declared a narrower Logical Maximum than
       the 16-bit item. Such items are now widened to their full range.
       [issue #3789]
+    * `socomec_jbus` now reports on-battery operation at low or zero
+      runtime when a DELPHYS MX or MX elite reports the load on battery.
+      This lets `upsmon` detect a critical battery even if its first
+      reading during an outage is already low.
+      [PR #3972]
     * `socomec_jbus` now marks data stale on measurement or alarm read
       failures, except for an illegal-address reply from an alarm block
       that has never been readable. Previously, a failed read could report
