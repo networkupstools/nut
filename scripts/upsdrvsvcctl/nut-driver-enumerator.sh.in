@@ -53,7 +53,7 @@
 #                   In default mode, such non-null reconfiguration should cause
 #                   the nut-driver-enumerator service to restart and this would
 #                   propagate to other NUT services that depend on it.
-#               13  Sections and services differed, and still do not match up
+#               13  Sections and services still differ, or systemd drop-in preflight failed
 #               1   Bad inputs, e.g. unrecognized service management framework
 #               2   Absent or unreadable ups.conf file
 #
@@ -1219,25 +1219,63 @@ systemd_isUnitDropinDir() {
     esac
     return 1
 }
-systemd_checkInstanceDirs() {
-    # Look for unit drop-in directories which refer to the same directory as
-    # a NUT instance (or the template, which holds the global checksum).
-    for _LINK in "${SYSTEMD_CONFPATH}"/*.d ; do
+# Only use a plain path list from clients that escape or quote unusual
+# paths. Earlier clients joined raw paths with spaces, losing boundaries.
+systemd_unitPaths() {
+    if _PATHS=`/bin/systemctl show -p UnitPath`; then
+        case "$_PATHS" in
+            UnitPath=/*)
+                _ROOTS=`printf '%s\n' "${_PATHS#UnitPath=}" | awk '
+                    NR != 1 || $0 !~ /^\/[a-zA-Z0-9_@.+\/-]*( \/[a-zA-Z0-9_@.+\/-]*)*$/ { exit 1 }
+                    { for (i = 1; i <= NF; i++) print $i }
+                '` && /bin/systemctl --version | awk '
+                    NR == 1 { ok = ($1 == "systemd" && $2 ~ /^[0-9]+$/ && $2 + 0 >= 219) }
+                    END { exit !ok }
+                ' && { printf '%s\n' "$_ROOTS"; return 0; } ;;
+        esac
+    fi
+    _PATHS=`busctl --system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager UnitPath` || return 1
+    printf '%s\n' "$_PATHS" | awk '
+        NR != 1 || !match($0, /^as [1-9][0-9]* /) { exit 1 }
+        {
+            count = $2
+            rest = substr($0, RLENGTH + 1)
+            for (i = 1; i <= count; i++) {
+                if (!match(rest, /^"\/([^"\\]|\\["\\\047])*"/)) exit 1
+                path = substr(rest, 2, RLENGTH - 2)
+                rest = substr(rest, RLENGTH + 1)
+                # busctl C-quotes these characters. Refuse other escapes
+                # rather than silently inspecting a different directory.
+                while (match(path, /\\./)) {
+                    printf "%s%s", substr(path, 1, RSTART - 1), substr(path, RSTART + 1, 1)
+                    path = substr(path, RSTART + 2)
+                }
+                print path
+                if (i < count && !sub(/^ /, "", rest)) exit 1
+            }
+            if (length(rest)) exit 1
+        }
+        END { if (NR != 1) exit 1 }
+    '
+}
+
+# Compare links in this load root against writable NUT directories, and
+# links from writable NUT directories against unit directories in this root.
+systemd_checkRootDirs() {
+    _ROOT="$1"
+    for _LINK in "$_ROOT"/*.d "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d ; do
         [ -L "$_LINK" ] && systemd_isUnitDropinDir "$_LINK" || continue
-        case "${_LINK##*/}" in
-            nut-driver@*.service.d)
-                if [ ! -d "$_LINK" ]; then
-                    log_error "Drop-in link '$_LINK' does not resolve to a directory"
-                    return 1
-                fi
-                set -- "${SYSTEMD_CONFPATH}"/*.d ;;
+        case "$_LINK" in
+            "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d)
+                set -- "$_ROOT"/*.d ;;
             *)
                 if [ ! -e "$_LINK" ]; then
-                    # Registration can make a dangling alias resolve for the
-                    # first time when it creates the NUT drop-in directory.
-                    _TARGET="`readlink -f \"$_LINK\"`" || continue
+                    # Registering a NUT instance may activate a dangling
+                    # link belonging to another unit, even in another root.
+                    _TARGET=`readlink -f "$_LINK"` || continue
                     case "${_TARGET##*/}" in
                         nut-driver@*.service.d)
+                            [ "${_TARGET##*/}" != "${_LINK##*/}" ] || continue
                             env test "${_TARGET%/*}" -ef "$SYSTEMD_CONFPATH" || continue
                             log_error "Creating '$_TARGET' would also supply drop-ins for '$_LINK'"
                             return 1 ;;
@@ -1247,14 +1285,34 @@ systemd_checkInstanceDirs() {
                 set -- "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d ;;
         esac
         for _DIR do
-            [ "$_LINK" != "$_DIR" ] && env test "$_LINK" -ef "$_DIR" || continue
-            # A dedicated directory can have an arbitrary name, including
-            # a .d suffix. Only another systemd drop-in would share our files.
-            systemd_isUnitDropinDir "$_DIR" || continue
+            [ "${_LINK##*/}" != "${_DIR##*/}" ] && systemd_isUnitDropinDir "$_DIR" || continue
+            env test "$_LINK" -ef "$_DIR" || continue
             log_error "Cannot manage per-instance drop-ins: '$_LINK' and '$_DIR' share a directory"
             return 1
         done
     done
+    return 0
+}
+
+systemd_checkInstanceDirs() {
+    for _DIR in "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d ; do
+        if { [ -e "$_DIR" ] || [ -L "$_DIR" ]; } && [ ! -d "$_DIR" ]; then
+            log_error "NUT drop-in path '$_DIR' is not a directory"
+            return 1
+        fi
+    done
+
+    _ROOTS=`systemd_unitPaths` || {
+        log_error "Cannot determine the system manager's UnitPath property"
+        return 1
+    }
+    systemd_checkRootDirs "$SYSTEMD_CONFPATH" || return 1
+    while IFS= read -r _ROOT ; do
+        [ "$_ROOT" != "$SYSTEMD_CONFPATH" ] && [ -d "$_ROOT" ] || continue
+        systemd_checkRootDirs "$_ROOT" || return 1
+    done <<EOF
+${_ROOTS}
+EOF
 
     for _NAME in $SYSTEMD_GENERATED_DROPINS ; do
         for _FILE in "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/"$_NAME" ; do

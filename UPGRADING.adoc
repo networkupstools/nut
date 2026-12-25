@@ -343,11 +343,16 @@ NOTE: In a future NUT release, the default `configure` script handling for the
   Each instance needs a separate directory, which may be a symbolic link
   to a dedicated directory. Put overrides common to all NUT drivers in
   `nut-driver@.service.d/`. A foreground `nut-driver-enumerator.sh --reconfigure`
-  reports the path and exits with status 13 before changing units if a NUT
-  directory shares another unit's drop-ins, its link is broken, or a generated
-  name is a symbolic link or non-regular file. This also applies if another
-  unit's link points to a missing NUT instance directory, even when that
-  instance is absent from `ups.conf`. Correct the path and rerun the command. [PR #3938]
+  exits with status 13 before changing units if a NUT drop-in path exists but
+  is not a directory, its link is broken, or a generated name is a symbolic
+  link or non-regular file. A symbolic link must not make the directory serve
+  a different unit in any of the system manager's unit load paths. This also
+  applies to a link from another unit to a missing NUT instance directory,
+  even if the instance is absent from `ups.conf`. NDE queries the manager
+  with `systemctl` and uses `busctl get-property` if the client is older
+  than version 219 or the path list is unavailable or requires quoting. If it cannot determine the paths, it refuses changes.
+  Correct the reported problem and rerun the command. If an older run wrote
+  NDE files into a peer's directory, inspect them before reloading systemd. [PR #3938]
 
 - Manual page name for `generic_gpio_libgpiod` driver was fixed to match its
   name (previously the document base file name could have been `generic_gpio`).
