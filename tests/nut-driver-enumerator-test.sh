@@ -645,6 +645,34 @@ EOF
     callNDE --reconfigure >/dev/null || exit 1
     [ -s "$DIR/nut-driver-enumerator-generated.conf" ] || exit 1
     NAME="$DIR/nut-driver-enumerator-generated-devicename.conf"
+    # A saved DEVICE pipe with no writer must not block either grep.
+    # Use GNU timeout to stop the pipeline as well as the shell.
+    if timeout --version 2>/dev/null | $GREP 'GNU coreutils' >/dev/null &&
+       mkfifo "$TMP/pipe" ; then
+        rm "$NAME" && mv "$TMP/pipe" "$NAME" || exit 1
+        # USE_SHELL can include arguments, e.g. busybox sh.
+        : > "$TMP/actions"
+        timeout -k 1 10 $USE_SHELL "$NDE" >/dev/null || exit 1
+        [ -p "$NAME" ] && [ ! -s "$TMP/actions" ] || exit 1
+
+        timeout -k 1 10 $USE_SHELL "$NDE" --get-service-for-device rack > "$TMP/result" || exit 1
+        [ x"`cat \"$TMP/result\"`" = xnut-driver@rack.service ] || exit 1
+
+        # A copied DEVICE must not redirect a request for rack to a peer.
+        PEER="$SYSTEMD_CONFPATH/nut-driver@peer.service.d"
+        mkdir "$PEER" || exit 1
+        printf "Environment='DEVICE=rack'\n" > "$PEER/${NAME##*/}" || exit 1
+        timeout -k 1 10 $USE_SHELL "$NDE" --get-service-for-device rack > "$TMP/result" || exit 1
+        [ x"`cat \"$TMP/result\"`" = xnut-driver@rack.service ] || exit 1
+
+        # A different unit can still supply a historical mapping.
+        printf "Environment='DEVICE=legacy'\n" > "$PEER/${NAME##*/}" || exit 1
+        timeout -k 1 10 $USE_SHELL "$NDE" --get-service-for-device legacy > "$TMP/result" || exit 1
+        [ x"`cat \"$TMP/result\"`" = xnut-driver@peer.service ] || exit 1
+        rm "$PEER/${NAME##*/}" "$NAME" && rmdir "$PEER" || exit 1
+    else
+        echo "Skipping FIFO checks without GNU timeout and FIFO support" >&2
+    fi
     : > "$NAME"
     if ln "$NAME" "$TMP/backup" 2>/dev/null ; then
         callNDE update_upslist_savednames_find_missing >/dev/null || exit 1

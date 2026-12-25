@@ -1401,19 +1401,37 @@ systemd_readSavedDeviceName() {
 systemd_findSavedDeviceName() {
     # Returns long service instance name which has DEVICE=="$1"
     # For empty "$1" returns a list of all recorded "SVC<TAB>DEVICE"
-    if [ -z "$1" ]; then
-        $GREP -H "Environment='DEVICE=" \
-            "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf \
-        | $SED 's|^'"${SYSTEMD_CONFPATH}"'/\(nut-driver@[^/]*\.service\)\.d/.*DEVICE='"[\"']*\([^\"']*\)[\"']*"'$|\1\t\2|'
-    else
-        $GREP -Fxl -e "Environment='DEVICE=$1'" -e "Environment='DEVICE=\"$1\"'" \
-            "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf \
-        | while IFS= read -r _FILE ; do
-            _NAME=`systemd_readSavedDeviceName "$_FILE"` || continue
-            [ "$_NAME" = "$1" ] || continue
+    _REQUESTED="$1"
+    set --
+    for _FILE in "${SYSTEMD_CONFPATH}"/nut-driver@*.service.d/nut-driver-enumerator-generated-devicename.conf ; do
+        if [ -f "$_FILE" ]; then
+            set -- "$@" "$_FILE"
+        elif [ -n "$_REQUESTED" ] && [ -e "$_FILE" ]; then
+            # If this device's own file is obstructed, a copy in another
+            # unit would look unique. Fall back to registered names.
             _DIR="${_FILE%/*}"
             _UNIT="${_DIR##*/}"
-            if [ "$_UNIT" != "$SVCNAME_SYSTEMD@$1.service.d" ]; then
+            [ "$_UNIT" != "$SVCNAME_SYSTEMD@$_REQUESTED.service.d" ] || return 0
+            case "$_UNIT" in
+                "$SVCNAME_SYSTEMD"@MD5_*)
+                    _HASH=`systemd_validInstanceName "$_REQUESTED"`
+                    [ "$_UNIT" != "$SVCNAME_SYSTEMD@$_HASH.service.d" ] || return 0 ;;
+            esac
+        fi
+    done
+    # Never open a FIFO or let grep read stdin when no regular files remain.
+    [ "$#" -gt 0 ] || return 0
+    if [ -z "$_REQUESTED" ]; then
+        $GREP -H "Environment='DEVICE=" "$@" \
+        | $SED 's|^'"${SYSTEMD_CONFPATH}"'/\(nut-driver@[^/]*\.service\)\.d/.*DEVICE='"[\"']*\([^\"']*\)[\"']*"'$|\1\t\2|'
+    else
+        $GREP -Fxl -e "Environment='DEVICE=$_REQUESTED'" -e "Environment='DEVICE=\"$_REQUESTED\"'" "$@" \
+        | while IFS= read -r _FILE ; do
+            _NAME=`systemd_readSavedDeviceName "$_FILE"` || continue
+            [ "$_NAME" = "$_REQUESTED" ] || continue
+            _DIR="${_FILE%/*}"
+            _UNIT="${_DIR##*/}"
+            if [ "$_UNIT" != "$SVCNAME_SYSTEMD@$_REQUESTED.service.d" ]; then
                 # A foreign unit sharing this file cannot own a NUT mapping.
                 for _OTHER in "${SYSTEMD_CONFPATH}"/*.service.d/nut-driver-enumerator-generated-devicename.conf ; do
                     case "${_OTHER%/*}" in */nut-driver@*.service.d) continue ;; esac
@@ -1431,7 +1449,8 @@ systemd_getSavedDeviceName() {
     [ -n "$1" ] || { echo ""; return 0; }
     PROP="DEVICE"
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-devicename.conf"
-    [ -s "${PROPFILE}" ] || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
+    [ -f "${PROPFILE}" ] && [ -s "${PROPFILE}" ] \
+    || { log_warn "Did not find '${PROPFILE}' with a $PROP" ; return 1; }
     SAVED_DEVICE=`systemd_readSavedDeviceName "$PROPFILE"` || return 1
     if [ "$SAVED_DEVICE" != "$1" ]; then
         # A copied drop-in can give two NUT instances the same DEVICE.

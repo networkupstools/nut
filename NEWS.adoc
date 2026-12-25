@@ -65,6 +65,10 @@ https://github.com/networkupstools/nut/milestone/13
     * On systemd, the driver enumerator preserves administrator drop-ins
       during instance reconfiguration or removal. It removes only its own
       generated files. [PR #3938]
+    * On systemd, the driver enumerator no longer waits for a writer when
+      a named pipe occupies a saved device name file. This could also stall
+      `upsdrvsvcctl stop <ups>` before it reached the service manager.
+      [PR #3973]
     * `libnutconf`: character reads from a TCP socket now use the Windows
       socket API, matching string reads. Previously they failed with a bad
       file descriptor error on Windows. [issue #2293]
