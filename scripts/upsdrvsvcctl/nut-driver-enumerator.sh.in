@@ -1183,7 +1183,6 @@ systemd_registerInstance() {
     if [ -n "$DEPSVC" ]; then
         [ -n "$DEPREQ" ] || DEPREQ="#Wants"
         log_info "Adding '$DEPREQ'+After dependency for '$SVCINST' on '$DEPSVC'..."
-        mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$SVCINST.service.d" && \
         systemd_writeDropin "${SYSTEMD_CONFPATH}/nut-driver@$SVCINST.service.d/nut-driver-enumerator-generated.conf" <<EOF
 # Customization generated `date -u` by nut-driver-enumerator for NUT device '$DEVICE'
 # DO NOT EDIT: This file would be removed or overwritten by that service
@@ -1326,6 +1325,10 @@ EOF
 }
 
 systemd_writeDropin() (
+    # On illumos, mkdir -p rejects a final symlink even when it points
+    # to a directory. Only create the parent if it is missing.
+    [ -d "${1%/*}" ] || mkdir -p "${1%/*}" || return 1
+
     # Replace an existing file without changing hard-linked backup copies.
     # Keep its mode and ownership, including for unprivileged metadata readers.
     if [ ! -f "$1" ]; then
@@ -1402,7 +1405,6 @@ systemd_setSavedDeviceName() {
     [ -n "$1" ] || return # No-op for global section
     log_info "Saving device (config section) name $2 into service instance $1..."
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-devicename.conf"
-    mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d" && \
     systemd_writeDropin "${PROPFILE}" << EOF
 [Service]
 Environment='DEVICE="$2"'
@@ -1416,7 +1418,6 @@ systemd_setDocLink() {
     [ -n "$1" ] || return # No-op for global section
     log_info "Saving documentation links for driver of device (config section) named $2 into service instance $1..."
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-doclink.conf"
-    mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d" && \
     __DRV="`upsconf_getDriver \"$2\"`"
     systemd_writeDropin "${PROPFILE}" << EOF
 [Unit]
@@ -1433,7 +1434,6 @@ systemd_setSavedMD5() {
     [ -n "$1" ] || PROP="SECTION_CHECKSUM_GLOBAL"
     log_info "Saving checksum value $2 into service instance $1..."
     PROPFILE="${SYSTEMD_CONFPATH}/nut-driver@$1.service.d/nut-driver-enumerator-generated-checksum.conf"
-    mkdir -p "${SYSTEMD_CONFPATH}/nut-driver@$1.service.d" && \
     systemd_writeDropin "${PROPFILE}" << EOF
 [Service]
 Environment='$PROP=$2'
