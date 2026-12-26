@@ -92,6 +92,29 @@
 #define SIDE_I	1	/* INPUT */
 #define SIDE_O	2	/* OUTPUT */
 
+/* XXX: this works but is messy; an autoconf macro might be cleaner... */
+#if defined WIN32
+/* ancient 7th edition Unix API still in use today */
+# define SWAB_SRC_T	char *
+# define SWAB_DST_T	char *
+# define SWAB_LEN_T	int
+#elif (defined __SVR4 && !defined _POSIX_SOURCE && !defined _POSIX_C_SOURCE)
+/* comforms to SVID (required for OpenIndiana/Solaris unless in POSIX mode) */
+# define SWAB_SRC_T	const char *
+# define SWAB_DST_T	char *
+# define SWAB_LEN_T	ssize_t
+#elif (defined sun && !defined __SVR4)
+/* SunOS 4: probably none left in the wild, but just to be complete... */
+# define SWAB_SRC_T	void *
+# define SWAB_DST_T	void *
+# define SWAB_LEN_T	size_t
+#else
+/* conforms to POSIX / XPG4 or later: should be the default everywhere else */
+# define SWAB_SRC_T	const void *
+# define SWAB_DST_T	void *
+# define SWAB_LEN_T	ssize_t
+#endif
+
 struct ident_item {
 	uint16_t	 addr;
 	const char	*name;
@@ -405,7 +428,7 @@ void upsdrv_initinfo(void)
 		p = idents[i];
 		if (chk_read(p.addr, p.qty, reg, __func__))
 			fatalx(EXIT_FAILURE, "cannot read %s", p.name);
-		swab((void *)reg, (void *)val, p.qty << 1);
+		swab((SWAB_SRC_T)reg, (SWAB_DST_T)val, (SWAB_LEN_T)(p.qty<<1));
 		dstate_setinfo(p.name, "%s", val);
 		if (p.alias != NULL)
 			dstate_setinfo(p.alias, "%s", val);
