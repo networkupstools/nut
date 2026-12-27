@@ -1,4 +1,4 @@
-personal_ws-1.1 en 3982 utf-8
+personal_ws-1.1 en 3983 utf-8
 AAC
 AAS
 ABI
@@ -180,6 +180,7 @@ CERTHOST
 CERTIDENT
 CERTREQUEST
 CERTVERIF
+CES
 CEST
 CHECKPROCNAME
 CHOST
@@ -344,6 +345,7 @@ Dynamix
 Dynex
 EAGAIN
 EB
+EBK
 EE
 EEPROM
 EFI
@@ -353,6 +355,7 @@ EL
 ELCD
 ELCDSL
 ELCDSXL
+ELETTRONICA
 EMI
 EMP
 EMPDT
@@ -389,6 +392,7 @@ Egys
 Ekkehard
 Electrys
 Eletronicos
+Elettronica
 Elio
 Elizarov
 Eltek
@@ -436,6 +440,7 @@ Fabrice
 Fairstone
 Farkas
 Feldman
+Fenice
 Ferrups
 Fideltronic
 Fideltronik
@@ -800,6 +805,7 @@ Masterpower
 Matthijs
 MaxLinear
 McKinnon
+MegaUSB
 Megaline
 MemClientStub
 Metheringham
@@ -2217,6 +2223,7 @@ dynamatrixPipeline
 ePDU
 ePDUs
 eaton
+ebkpro
 ec
 eco
 ecoflow
@@ -2299,6 +2306,7 @@ fdX
 fds
 fe
 featureReport
+fenicepower
 fenton
 fentonups
 ffee

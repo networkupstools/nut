@@ -47,7 +47,7 @@
 #endif
 
 #define USB_DRIVER_NAME		"USB communication driver (libusb 1.0)"
-#define USB_DRIVER_VERSION	"0.56"
+#define USB_DRIVER_VERSION	"0.57"
 
 /* driver description structure */
 upsdrv_info_t comm_upsdrv_info = {
@@ -195,6 +195,12 @@ void nut_usb_addvars(void)
 		"Minimum time in microseconds from the end of one USB control request "
 		"to the start of the next, for devices that refuse requests sent too "
 		"soon (default 0: off)");
+
+	addvar(VAR_VALUE, "usb_interrupt_min_gap_us",
+		"Minimum time in microseconds from the end of an interrupt transfer "
+		"which delivered data to the start of the next USB control request, "
+		"for devices that do not answer requests sent right after one "
+		"(default 0: off)");
 
 #if (defined HAVE_LIBUSB_GET_VERSION) && HAVE_LIBUSB_GET_VERSION
 # ifdef LIBUSB_API_VERSION
@@ -360,6 +366,9 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 
 		if ((s = getval("usb_request_min_gap_us"))) {
 			nut_usb_set_request_min_gap(s);
+		}
+		if ((s = getval("usb_interrupt_min_gap_us"))) {
+			nut_usb_set_interrupt_min_gap(s);
 		}
 
 		usb_hid_number_opts_parsed = 1;
@@ -1272,6 +1281,10 @@ static int nut_libusb_get_interrupt(
 	ret = libusb_interrupt_transfer(udev,
 		LIBUSB_ENDPOINT_IN + usb_subdriver.hid_ep_in,
 		(unsigned char *)buf, tmpbufsize, &tmpbufsize, timeout);
+
+	if (ret == LIBUSB_SUCCESS && tmpbufsize > 0) {
+		nut_usb_interrupt_done();
+	}
 
 	/* Clear stall condition */
 	if (ret == LIBUSB_ERROR_PIPE) {

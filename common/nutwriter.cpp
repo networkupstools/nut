@@ -542,11 +542,21 @@ static std::string serializeMonitor(const UpsmonConfiguration::Monitor & monitor
 
 	directive << "MONITOR ";
 
-	// System
-	directive << monitor.upsname << '@' << monitor.hostname;
+	// Keep a bracketed address in one token on the next edit.
+	const bool bracketed = !monitor.hostname.empty() && monitor.hostname[0] == '[';
+	if (bracketed)
+		directive << '"';
+
+	// upsmon uses the literal system name for duplicate and reload checks.
+	directive << monitor.upsname;
+	if (!monitor.hostname.empty())
+		directive << '@' << monitor.hostname;
 
 	if (monitor.port)
 		directive << ':' << monitor.port;
+
+	if (bracketed)
+		directive << '"';
 
 	directive << ' ';
 
@@ -565,6 +575,12 @@ static std::string serializeMonitor(const UpsmonConfiguration::Monitor & monitor
 
 
 NutWriter::status_t UpsmonConfigWriter::writeConfig(const UpsmonConfiguration & config) {
+	// A port without a host is invalid. Check before writing any directives.
+	for (const auto &monitor : config.monitors) {
+		if (monitor.hostname.empty() && monitor.port)
+			return NUTW_ERROR;
+	}
+
 	/**
 	 *  \brief  upsmon directive generator
 	 *
