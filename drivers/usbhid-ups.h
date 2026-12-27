@@ -231,6 +231,7 @@ typedef struct {
 	void (*updateinfo)(void);      /* called after each successful HID update */
 	void (*cleanup)(void);         /* called before the HID device is closed */
 	long (*request_min_gap_default)(HIDDevice_t *hd); /* default usb_request_min_gap_us (0: off) */
+	long (*interrupt_min_gap_default)(HIDDevice_t *hd); /* default usb_interrupt_min_gap_us (0: off) */
 } subdriver_aux_t;
 
 typedef struct {

@@ -32,7 +32,9 @@
 #include "cps-hid.h"
 #include "usb-common.h"
 
-#define CPS_HID_VERSION      "CyberPower HID 0.88"
+#define CPS_HID_VERSION      "CyberPower HID 0.89"
+/* Same mapping tables as above, but for devices with STMicro VID */
+#define CES_HID_VERSION      "CES HID 0.89"
 
 /* Cyber Power Systems */
 #define CPS_VENDORID	0x0764
@@ -105,6 +107,12 @@ static usb_device_id_t cps_usb_device_table[] = {
 	/* OR2200LCDRM2U, OR700LCDRM1U, PR6000LCDRTXL5U, CP1350EPFCLCD */
 	{ USB_DEVICE(CPS_VENDORID, 0x0601), NULL },
 
+	/* Terminating entry */
+	{ 0, 0, NULL }
+};
+
+/* USB IDs device table for devices handled by ces_subdriver */
+static usb_device_id_t ces_usb_device_table[] = {
 	/* Cyber Energy branded devices by CPS */
 	{ USB_DEVICE(STMICRO_VENDORID, 0xa430), NULL },
 
@@ -429,7 +437,7 @@ static hid_info_t cps_hid2nut[] = {
   /* used by CP1350EPFCLCD; why oh why "UPS.Output"?.. */
   { "input.transfer.low", ST_FLAG_RW | ST_FLAG_STRING, 10, "UPS.Output.LowVoltageTransfer", NULL, "%.0f", HU_FLAG_SEMI_STATIC, NULL },
   { "input.transfer.high", ST_FLAG_RW | ST_FLAG_STRING, 10, "UPS.Output.HighVoltageTransfer", NULL, "%.0f", HU_FLAG_SEMI_STATIC, NULL },
-  { "input.sensitivity", ST_FLAG_RW | ST_FLAG_STRING, 0, "UPS.Output.CPSInputSensitivity", NULL, "%s", HU_FLAG_SEMI_STATIC | HU_FLAG_ENUM, cps_sensitivity_info },
+  { "input.sensitivity", ST_FLAG_RW | ST_FLAG_STRING, 10, "UPS.Output.CPSInputSensitivity", NULL, "%s", HU_FLAG_SEMI_STATIC | HU_FLAG_ENUM, cps_sensitivity_info },
 
   /* Output page */
   /* FIXME: Check if something like "UPS.Flow([N]?).ConfigFrequency"
@@ -487,6 +495,7 @@ static subdriver_aux_t cps_aux = {
 	NULL,	/* updateinfo */
 	NULL,	/* cleanup */
 	cps_request_min_gap_default,
+	NULL,	/* interrupt_min_gap_default */
 };
 
 /* this function allows the subdriver to "claim" a device: return 1 if
@@ -503,6 +512,31 @@ static int cps_claim(HIDDevice_t *hd) {
 				return 1;
 			}
 			possibly_supported("CyberPower", hd);
+			return 0;
+
+		case SUPPORTED:
+			return 1;
+
+		case NOT_SUPPORTED:
+		default:
+			return 0;
+	}
+}
+
+/* this function allows the ces_subdriver to "claim" a device: return 1 if
+ * the device is supported by this subdriver, else 0. */
+static int ces_claim(HIDDevice_t *hd) {
+
+	int status = is_usb_device_supported(ces_usb_device_table, hd);
+
+	switch (status) {
+
+		case POSSIBLY_SUPPORTED:
+			/* by default, reject, unless the productid option is given */
+			if (getval("productid")) {
+				return 1;
+			}
+			possibly_supported("CES", hd);
 			return 0;
 
 		case SUPPORTED:
@@ -882,6 +916,20 @@ static int cps_fix_report_desc(HIDDevice_t *pDev, HIDDesc_t *pDesc_arg) {
 subdriver_t cps_subdriver = {
 	CPS_HID_VERSION,
 	cps_claim,
+	cps_utab,
+	cps_hid2nut,
+	cps_format_model,
+	cps_format_mfr,
+	cps_format_serial,
+	cps_fix_report_desc,
+	&cps_aux,
+};
+
+/* Same mappings and methods as cps_subdriver, but a different name
+ * reported for devices with the STMicro VID */
+subdriver_t ces_subdriver = {
+	CES_HID_VERSION,
+	ces_claim,
 	cps_utab,
 	cps_hid2nut,
 	cps_format_model,

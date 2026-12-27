@@ -136,6 +136,8 @@ Response:
 	NUMLOGINS su700 1
 
 '<value>' is the number of clients which have done LOGIN for this UPS.
+The server reports this count even when the driver's data is stale or
+the driver is disconnected.
 This is used by the upsmon in primary mode to determine how many clients are
 still connected when starting the shutdown process.
 
@@ -610,7 +612,12 @@ upsmon in primary mode is the primary user of this function.  It sets this
 done so that secondary systems will know about it and shut down before the
 power disappears.
 
-Setting this flag makes "FSD" appear in a STATUS request for this UPS.
+After the server sets this flag, `GET VAR <upsname> ups.status` reports
+"FSD" followed by the driver's status. If the driver is disconnected,
+its data is stale, or its status is missing or empty, the reply contains
+only "FSD". To check driver availability, use `LIST VAR`, which still
+requires fresh driver data. In a fresh list, the server prefixes "FSD"
+to `ups.status` only if the driver provides that variable.
 Finding "FSD" in a status request should be treated just like a "OB LB".
 
 It should be noted that FSD is currently a latch -- once set, there is
@@ -784,8 +791,8 @@ running, or if it is, the ups.conf is misconfigured.
 +
 upsd is connected to the driver for the UPS, but that driver isn't
 providing regular updates or has specifically marked the data
-as stale.  upsd refuses to provide variables on stale units to avoid
-false readings.
+as stale.  upsd withholds driver variables to avoid returning stale readings.
+The server can still report its own forced shutdown flag and login count.
 +
 This generally means that the driver is running, but it has lost
 communications with the hardware.  Check the physical connection

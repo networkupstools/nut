@@ -29,7 +29,7 @@
  */
 
 #define DRIVER_NAME	"Generic HID driver"
-#define DRIVER_VERSION	"0.75"
+#define DRIVER_VERSION	"0.77"
 
 #define HU_VAR_WAITBEFORERECONNECT "waitbeforereconnect"
 
@@ -72,6 +72,7 @@
 #	include "tripplite-hid.h"
 #	include "ugreen-hid.h"
 #	include "vertiv-hid.h"
+#	include "fenicepower-hid.h"
 #endif	/* !SHUT_MODE => USB */
 
 /* Reference list of available subdrivers */
@@ -86,6 +87,7 @@ static subdriver_t *subdriver_list[] = {
 	&arduino_subdriver,
 	&belkin_subdriver,
 	&cps_subdriver,
+	&ces_subdriver,
 	&delta_ups_subdriver,
 	&ecoflow_subdriver,
 	&ever_subdriver,
@@ -100,6 +102,7 @@ static subdriver_t *subdriver_list[] = {
 	&tripplite_subdriver,
 	&ugreen_subdriver,
 	&vertiv_subdriver,
+	&fenicepower_subdriver,
 #endif	/* !SHUT_MODE => USB */
 	NULL
 };
@@ -1001,6 +1004,28 @@ static void set_request_min_gap_default(subdriver_t *sd, HIDDevice_t *arghd)
 	}
 }
 
+/* Likewise for usb_interrupt_min_gap_us */
+static void set_interrupt_min_gap_default(subdriver_t *sd, HIDDevice_t *arghd)
+{
+	static long	logged = 0;
+	long	usec = 0;
+
+	if (sd && sd->aux && sd->aux->interrupt_min_gap_default) {
+		usec = sd->aux->interrupt_min_gap_default(arghd);
+	}
+
+	usec = nut_usb_set_interrupt_min_gap_default(usec);
+	if (usec > 0) {
+		dstate_setinfo("driver.parameter.usb_interrupt_min_gap_us", "%ld", usec);
+		if (usec != logged) {
+			upslogx(LOG_INFO, "Using usb_interrupt_min_gap_us = %ld (subdriver default)", usec);
+			logged = usec;
+		}
+	} else if (usec == 0) {
+		dstate_delinfo("driver.parameter.usb_interrupt_min_gap_us");
+	}
+}
+
 static int match_function_subdriver(HIDDevice_t *d, void *privdata) {
 	int	i;
 	subdriver_t	*sd;
@@ -1009,6 +1034,7 @@ static int match_function_subdriver(HIDDevice_t *d, void *privdata) {
 	if ((sd = match_function_subdriver_name(1))) {
 		/* This driver can handle this device. Guessing so... */
 		set_request_min_gap_default(sd, d);
+		set_interrupt_min_gap_default(sd, d);
 		return 1;
 	}
 
@@ -1017,6 +1043,7 @@ static int match_function_subdriver(HIDDevice_t *d, void *privdata) {
 	for (i=0; subdriver_list[i] != NULL; i++) {
 		if (subdriver_list[i]->claim(d)) {
 			set_request_min_gap_default(subdriver_list[i], d);
+			set_interrupt_min_gap_default(subdriver_list[i], d);
 			return 1;
 		}
 	}
@@ -1655,7 +1682,7 @@ void upsdrv_initinfo(void)
 		if (val) {
 			long	l = strtol(val, NULL, 10);
 #if !((defined SHUT_MODE) && SHUT_MODE)
-			if (subdriver == &cps_subdriver
+			if ((subdriver == &cps_subdriver || subdriver == &ces_subdriver)
 			 && (l < 60 || l % 60)
 			) {
 				upslogx(LOG_WARNING, "CPS devices tend to round delays by 60 sec down (ondelay=120 is the suggested minimum; see more in the man page)");
@@ -1671,7 +1698,7 @@ void upsdrv_initinfo(void)
 		if (val) {
 			long	l = strtol(val, NULL, 10);
 #if !((defined SHUT_MODE) && SHUT_MODE)
-			if (subdriver == &cps_subdriver
+			if ((subdriver == &cps_subdriver || subdriver == &ces_subdriver)
 			 && (l > 0 && (l < 60 || l % 60))
 			) {
 				/* Note: zero and negative values may
@@ -1710,7 +1737,7 @@ void upsdrv_initinfo(void)
 	} else {
 		/* note, there is also 'pollinterval'/poll_interval (C var)
 		 * common delay between main.c loops */
-		if (subdriver == &cps_subdriver) {
+		if (subdriver == &cps_subdriver || subdriver == &ces_subdriver) {
 			upslogx(LOG_INFO, "Defaulting '%s' to %d for CPS devices",
 				HU_VAR_POLLFREQ, DEFAULT_POLLFREQ_CPS);
 			pollfreq = DEFAULT_POLLFREQ_CPS;
@@ -1725,7 +1752,7 @@ void upsdrv_initinfo(void)
 		use_interrupt_pipe = FALSE;
 #if !((defined SHUT_MODE) && SHUT_MODE)
 	} else {
-		if (subdriver == &cps_subdriver) {
+		if (subdriver == &cps_subdriver || subdriver == &ces_subdriver) {
 			upslogx(LOG_WARNING, "You may want to set 'pollonly' "
 				"flag on CPS devices");
 		}
@@ -2221,6 +2248,7 @@ static int callback(
 	upslogx(LOG_INFO, "Using subdriver: %s", subdriver->name);
 #if !((defined SHUT_MODE) && SHUT_MODE)
 	set_request_min_gap_default(subdriver, hd);
+	set_interrupt_min_gap_default(subdriver, hd);
 #endif	/* !SHUT_MODE => USB */
 
 	if (subdriver->fix_report_desc(arghd, pDesc)) {

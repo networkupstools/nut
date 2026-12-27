@@ -410,8 +410,10 @@ int fixture_sem_destroy(sem_t *sem)
 	return 0;
 }
 #ifdef WIN32
+sem_t *fixture_sem_open(const char *name, int flags, mode_t mode, unsigned int value);
 sem_t *fixture_sem_open(const char *name, int flags, mode_t mode, unsigned int value)
 #else
+sem_t *fixture_sem_open(const char *name, int flags, ...);
 sem_t *fixture_sem_open(const char *name, int flags, ...)
 #endif
 {
@@ -426,6 +428,7 @@ sem_t *fixture_sem_open(const char *name, int flags, ...)
 	return &object;
 }
 
+int fixture_sem_close(sem_t *sem);
 int fixture_sem_close(sem_t *sem)
 {
 	semaphore_closes++;
@@ -433,6 +436,7 @@ int fixture_sem_close(sem_t *sem)
 	return 0;
 }
 
+int fixture_sem_unlink(const char *name);
 int fixture_sem_unlink(const char *name)
 {
 	semaphore_unlinks++;

@@ -23,7 +23,7 @@
 #include <libpowerman.h>	/* pm_err_t and other beasts */
 
 #define DRIVER_NAME	"Powerman PDU client driver"
-#define DRIVER_VERSION	"0.18"
+#define DRIVER_VERSION	"0.19"
 
 /* driver description structure */
 upsdrv_info_t upsdrv_info = {
@@ -102,6 +102,10 @@ static int instcmd(const char *cmdname, const char *extra)
 void upsdrv_updateinfo(void)
 {
 	pm_err_t rv = PM_ESUCCESS;
+
+	if (!pm && !reconnect_ups()) {
+		return;
+	}
 
 	if ( (rv = query_all(pm, WALKMODE_UPDATE)) != PM_ESUCCESS) {
 		upsdebugx(2, "Error: %s (%i)\n", pm_strerror(rv, ebuf, sizeof(ebuf)), errno);
@@ -212,6 +216,7 @@ void upsdrv_initups(void)
 void upsdrv_cleanup(void)
 {
 	pm_disconnect(pm);
+	pm = NULL;
 }
 
 static int reconnect_ups(void)
@@ -226,6 +231,8 @@ static int reconnect_ups(void)
 
 	/* clear the situation */
 	pm_disconnect(pm);
+	/* pm_connect() supplies a handle only on success. */
+	pm = NULL;
 
 	/* Connect to the PowerMan daemon */
 	if ((rv = pm_connect(device_path, NULL, &pm, 0)) != PM_ESUCCESS) {
