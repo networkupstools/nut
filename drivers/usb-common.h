@@ -622,4 +622,15 @@ int nut_usb_get_string(usb_dev_handle *udev, int StringIdx, char *buf, size_t bu
 void nut_usb_set_request_min_gap(const char *val);
 long nut_usb_set_request_min_gap_default(long usec);
 
+/* usb_interrupt_min_gap_us: minimum time from the end of an interrupt IN
+ * transfer which delivered data to the start of the next USB control
+ * request (0: off), for devices that do not answer a request sent right
+ * after an interrupt report. Set and defaulted as usb_request_min_gap_us;
+ * the communication drivers call nut_usb_interrupt_done() after such a
+ * transfer. */
+#define USB_INTERRUPT_MIN_GAP_US_MAX	10000L
+void nut_usb_set_interrupt_min_gap(const char *val);
+long nut_usb_set_interrupt_min_gap_default(long usec);
+void nut_usb_interrupt_done(void);
+
 #endif /* NUT_USB_COMMON_H */

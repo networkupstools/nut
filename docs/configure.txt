@@ -1214,7 +1214,9 @@ using pkg-config if possible.
 Use `--with-systemdsystempresetdir(=yes)` to require detection of these
 settings with pkg-config, or fail configuration if not possible.
 
-Use `--with-systemdsystempresetdir=no` to disable this feature altogether.
+Use `--with-systemdsystempresetdir=no` to omit the preset file. If systemd
+unit installation is enabled, `make install-as-root` then enables a fixed
+list of NUT units without applying local preset policy.
 
 	--with-systemdshutdowndir=PATH
 

@@ -158,8 +158,10 @@ import org.nut.dynamatrix.*;
 */
 
     dynacfgBase['commonLabelExpr'] = 'nut-builder'
+    // Keep endpoint compiler versions on PRs while master builds cover all versions.
+    def compilerVersionAxis = env?.BRANCH_NAME ==~ /^PR-.+$/ ? '${COMPILER}VER=MIN_MAX' : '${COMPILER}VER'
     dynacfgBase['dynamatrixAxesLabels'] = //[~/^OS_.+/]
-        ['OS_FAMILY', 'OS_DISTRO', '${COMPILER}VER', 'ARCH${ARCH_BITS}']
+        ['OS_FAMILY', 'OS_DISTRO', compilerVersionAxis, 'ARCH${ARCH_BITS}']
     dynacfgBase['dynamatrixAxesCommonEnv'] = [ ['LANG=C', 'LC_ALL=C', 'TZ=UTC'] ]
 
     dynacfgPipeline.stashnameSrc = 'nut-ci-src'

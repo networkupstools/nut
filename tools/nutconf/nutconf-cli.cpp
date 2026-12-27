@@ -2098,6 +2098,11 @@ static nut::UpsmonConfiguration::Monitor monitor(
 
 	size_t colon_idx = host_port.rfind(':');
 
+	if (host_port.empty() || colon_idx == 0) {
+		std::cerr << "Error: missing MONITOR host" << std::endl;
+		::exit(1);
+	}
+
 	if (std::string::npos != colon_idx) {
 		std::stringstream ss(host_port.substr(colon_idx + 1));
 

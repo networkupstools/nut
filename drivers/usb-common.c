@@ -537,6 +537,12 @@ static long	usb_request_min_gap_us = 0;
 static st_tree_timespec_t	usb_request_last_end;
 static int	usb_request_have_last_end = 0;
 
+/* See usb_interrupt_min_gap_us in usb-common.h */
+static long	usb_interrupt_min_gap_conf = -1;	/* -1: not set in ups.conf */
+static long	usb_interrupt_min_gap_us = 0;
+static st_tree_timespec_t	usb_interrupt_last_end;
+static int	usb_interrupt_have_last_end = 0;
+
 /* This many refused requests in a row, the first sent sooner than this after
  * the previous answer, look like the failure the gap prevents: log a hint */
 #define USB_REQUEST_REFUSED_HINT_RUN	10
@@ -571,23 +577,77 @@ long nut_usb_set_request_min_gap_default(long usec)
 	return usec;
 }
 
-/* Wait for what is left of the gap since the previous request ended;
- * returns the time since then in microseconds, or -1 for the first one */
+void nut_usb_set_interrupt_min_gap(const char *val)
+{
+	long	l = 0;
+
+	if (!str_to_long(val, &l, 10) || l < 0) {
+		fatalx(EXIT_FAILURE, "%s: could not parse usb_interrupt_min_gap_us '%s'",
+			__func__, val);
+	}
+
+	if (l > USB_INTERRUPT_MIN_GAP_US_MAX) {
+		upslogx(LOG_WARNING, "%s: usb_interrupt_min_gap_us %ld is too large, using %ld",
+			__func__, l, USB_INTERRUPT_MIN_GAP_US_MAX);
+		l = USB_INTERRUPT_MIN_GAP_US_MAX;
+	}
+
+	usb_interrupt_min_gap_conf = l;
+	usb_interrupt_min_gap_us = l;
+}
+
+long nut_usb_set_interrupt_min_gap_default(long usec)
+{
+	if (usb_interrupt_min_gap_conf >= 0) {
+		return -1;
+	}
+
+	usb_interrupt_min_gap_us = usec;
+	return usec;
+}
+
+void nut_usb_interrupt_done(void)
+{
+	state_get_timestamp(&usb_interrupt_last_end);
+	usb_interrupt_have_last_end = 1;
+}
+
+/* Wait for what is left of the gaps since the previous request ended and
+ * since the last interrupt transfer delivered data; returns the time since
+ * the previous request in microseconds, or -1 for the first one */
 double nut_usb_request_gap_wait(void)
 {
 	st_tree_timespec_t	now;
-	double	gap_us;
+	double	gap_us = -1, intr_us, wait_us = 0;
 
-	if (!usb_request_have_last_end) {
+	if (!usb_request_have_last_end && !usb_interrupt_have_last_end) {
 		return -1;
 	}
 
 	state_get_timestamp(&now);
-	gap_us = difftime_st_tree_timespec(now, usb_request_last_end) * 1000000.0;
-	if (gap_us >= 0 && gap_us < usb_request_min_gap_us) {
-		usleep((useconds_t)(usb_request_min_gap_us - gap_us));
-		state_get_timestamp(&now);
+	if (usb_request_have_last_end) {
 		gap_us = difftime_st_tree_timespec(now, usb_request_last_end) * 1000000.0;
+		if (gap_us >= 0 && gap_us < usb_request_min_gap_us) {
+			wait_us = usb_request_min_gap_us - gap_us;
+		}
+	}
+	if (usb_interrupt_have_last_end) {
+		double	intr_gap_us = (double)usb_interrupt_min_gap_us;
+
+		intr_us = difftime_st_tree_timespec(now, usb_interrupt_last_end) * 1000000.0;
+		if (intr_us >= 0 && intr_us < intr_gap_us
+		&&  intr_gap_us - intr_us > wait_us
+		) {
+			wait_us = intr_gap_us - intr_us;
+		}
+	}
+
+	if (wait_us > 0) {
+		usleep((useconds_t)wait_us);
+		if (usb_request_have_last_end) {
+			state_get_timestamp(&now);
+			gap_us = difftime_st_tree_timespec(now, usb_request_last_end) * 1000000.0;
+		}
 	}
 
 	return gap_us;

@@ -18,7 +18,9 @@ all: $(TESTS) $(check_PROGRAMS) $(check_SCRIPTS)
 EXTRA_DIST = become-user-root-warning-test.sh nut-driver-enumerator-test.sh nut-driver-enumerator-test--ups.conf
 EXTRA_DIST += cppunit-warnings.h cppunit-warnings-end.h
 EXTRA_DIST += pynut-commands-test.py
-EXTRA_DIST += upsset-string-test.py upsimage-voltage-test.py
+EXTRA_DIST += upslog-output-test.sh
+EXTRA_DIST += upsset-string-test.py
+EXTRA_DIST += upsimage-voltage-test.py
 
 TESTS =
 noinst_LTLIBRARIES =
@@ -113,6 +115,16 @@ endif !ENABLE_SHARED_PRIVATE_LIBS
 # Some of our tests below may build libnutscan; that compilation would require a generated header:
 $(top_srcdir)/tools/nut-scanner/nutscan-init.c: $(top_builddir)/clients/libupsclient-version.h
 $(top_builddir)/tools/nut-scanner/libnutscan.la: $(NUT_LIBCOMMON) $(top_builddir)/common/libcommonversion.la $(top_builddir)/clients/libupsclient.la $(top_builddir)/clients/libupsclient-version.h
+
+# The scanner library recipe generates this header before some of the tests
+# can include it. We do not want however those sources to depend on this header
+# in Makefile terms, because this causes libnutscan to get built for `dist`.
+$(top_builddir)/tools/nut-scanner/nutscan-snmp.h: $(top_builddir)/tools/nut-scanner/libnutscan.la
+if WITH_SNMP
+DEP_NUTSCAN_SNMP_H = $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
+else !WITH_SNMP
+DEP_NUTSCAN_SNMP_H =
+endif !WITH_SNMP
 
 TESTS += test_cgilib
 test_cgilib_SOURCES = test_cgilib.c
@@ -419,18 +431,20 @@ if WITH_SNMP_STATIC
 NUTSCAN_THREADING_TEST_LDADD += $(LIBNETSNMP_LIBS_EXEC)
 endif WITH_SNMP_STATIC
 
+# NOTE: if we build WITH_SNMP, nutscan-thread-test.c requires
+# a generated $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
+# but we can't spell that out in the makefile dependency chain
+# for the source file, so we use a DEP_NUTSCAN_SNMP_H variable
+# which may be empty in non-SNMP builds, in DEPENDENCIES below.
+
 TESTS += nutscan-nut-test
 nutscan_nut_test_SOURCES = nutscan-thread-test.c
 nutscan_nut_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=3
 nutscan_nut_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_nut_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
-nutscan_nut_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+nutscan_nut_test_DEPENDENCIES = $(DEP_NUTSCAN_SNMP_H) $(top_srcdir)/tools/nut-scanner/scan_nut.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 
 if WITH_SNMP
-# The scanner library generates this header before the test can include it.
-$(top_builddir)/tools/nut-scanner/nutscan-snmp.h: $(top_builddir)/tools/nut-scanner/libnutscan.la
-nutscan-thread-test.c: $(top_builddir)/tools/nut-scanner/nutscan-snmp.h
-
 TESTS += nutscan-snmp-test
 nutscan_snmp_test_SOURCES = nutscan-thread-test.c
 nutscan_snmp_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNETSNMP_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=1
@@ -445,7 +459,7 @@ nutscan_ipmi_test_SOURCES = nutscan-thread-test.c
 nutscan_ipmi_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=2
 nutscan_ipmi_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_ipmi_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
-nutscan_ipmi_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+nutscan_ipmi_test_DEPENDENCIES = $(DEP_NUTSCAN_SNMP_H) $(top_srcdir)/tools/nut-scanner/scan_ipmi.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_IPMI
 
 if WITH_NEON
@@ -454,7 +468,7 @@ nutscan_xml_test_SOURCES = nutscan-thread-test.c
 nutscan_xml_test_CFLAGS = $(NUTSCAN_THREADING_TEST_CFLAGS) $(LIBNEON_CFLAGS) -DNUTSCAN_TEST_PROTOCOL=4
 nutscan_xml_test_LDADD = $(NUTSCAN_THREADING_TEST_LDADD)
 nutscan_xml_test_LDFLAGS = $(NUTSCAN_THREADING_TEST_LDFLAGS_TWEAK)
-nutscan_xml_test_DEPENDENCIES = $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
+nutscan_xml_test_DEPENDENCIES = $(DEP_NUTSCAN_SNMP_H) $(top_srcdir)/tools/nut-scanner/scan_xml_http.c $(top_srcdir)/tools/nut-scanner/nutscan-thread.h $(top_srcdir)/tools/nut-scanner/nutscan-thread.c $(top_builddir)/tools/nut-scanner/libnutscan.la $(NUT_LIBCOMMON)
 endif WITH_NEON
 endif WITH_THREADING
 
@@ -620,8 +634,29 @@ memcheck:
 	@echo "  SKIP	$@ : valgrind was not detected on this system by configure script" >&2
 endif !HAVE_VALGRIND
 
-CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-voltage-test
+EXTRA_DIST += upsdrvsvcctl-shutdown-test.py
+
+CHECK_LOCAL_TARGETS = become-user-root-warning-test upsset-string-test upsimage-voltage-test upsdrvsvcctl-shutdown-test
 CHECK_LOCAL_TARGETS_PYNUT =
+
+if HAVE_PYTHON3
+# Parentheses in (cd ... make) are due to irregular hiccups with
+# FreeBSD 15 parallel make in a tmpfs (whatever clues seem common)
+# ending up in odd errors like:
+#   /usr/local/bin/python3.12: can't open file '/var/shm/jenkins-nutci-freebsd-15-amd64/nut_nut_master/nut-2.8.5.2153/_build/sub/scripts/upsdrvsvcctl/../../../tests/upsdrvsvcctl-shutdown-test.py': [Errno 2] No such file or directory
+#   --- upsdrvsvcctl-shutdown-test ---
+#   *** [upsdrvsvcctl-shutdown-test] Error code 2
+#   make[6]: stopped making "check-TESTS check-local" in /var/shm/jenkins-nutci-freebsd-15-amd64/nut_nut_master/nut-2.8.5.2153/_build/sub/tests
+# It should never have looked at a path relative to scripts/upsdrvsvcctl
+# in the first place, but apparently it did, often enough to be annoying.
+
+upsdrvsvcctl-shutdown-test:
+	+$(AM_V_at)( cd $(top_builddir)/scripts/upsdrvsvcctl && $(MAKE) $(AM_MAKEFLAGS) upsdrvsvcctl )
+	$(AM_V_at)@PYTHON3@ $(srcdir)/upsdrvsvcctl-shutdown-test.py '$(abs_top_builddir)/scripts/upsdrvsvcctl/upsdrvsvcctl'
+else !HAVE_PYTHON3
+upsdrvsvcctl-shutdown-test:
+	@echo "  SKIP	$@ : Python 3 was not detected"
+endif !HAVE_PYTHON3
 
 if WITH_CGI
 if HAVE_PYTHON3
@@ -676,12 +711,17 @@ if WITH_VALGRIND
 CHECK_LOCAL_TARGETS += memcheck
 endif WITH_VALGRIND
 
+CHECK_LOCAL_TARGETS += upslog-output-test
+
 pynut-commands-test: $(CHECK_LOCAL_TARGETS_PYNUT)
 
 check-local: $(CHECK_LOCAL_TARGETS) $(CHECK_LOCAL_TARGETS_PYNUT)
 
 become-user-root-warning-test: $(top_builddir)/clients/upslog$(EXEEXT)
 	$(AM_V_at)UPSLOG='$(abs_top_builddir)/clients/upslog$(EXEEXT)' $(SHELL) $(srcdir)/become-user-root-warning-test.sh
+
+upslog-output-test: $(top_builddir)/clients/upslog$(EXEEXT)
+	$(AM_V_at)UPSLOG='$(abs_top_builddir)/clients/upslog$(EXEEXT)' $(SHELL) $(srcdir)/upslog-output-test.sh
 
 dummy:
 
