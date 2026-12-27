@@ -1,4 +1,5 @@
-/* snmp-ups-setvar-test.c - focused tests for SNMP settings and commands
+/* snmp-ups-setvar-test.c - focused tests for SNMP settings and commands,
+ *                          and for readings which are not available
  *
  * Copyright (C) 2026 Network UPS Tools contributors
  *
@@ -82,6 +83,74 @@ static int expect_result(const char *name, int actual, int expected)
 	return 1;
 }
 
+static int expect_info(const char *name, const char *var, const char *expected)
+{
+	const char *value = dstate_getinfo(var);
+
+	if (expected == NULL ? value == NULL : (value != NULL && !strcmp(value, expected)))
+		return 0;
+
+	fprintf(stderr, "%s: %s is '%s', expected '%s'\n",
+		name, var, NUT_STRARG(value), NUT_STRARG(expected));
+	return 1;
+}
+
+/* Readings of 0 for the variables which the "zeroinvalid" option lists are
+ * withdrawn, and published again once they are not 0 */
+static int test_zeroinvalid(void)
+{
+	static snmp_info_t test_reading_info[] = {
+		snmp_info_default("input.current", 0, 0.1,
+			".1.3.6.1.2.1.33.1.3.3.1.4.0", NULL, SU_FLAG_OK, NULL),
+		snmp_info_default("output.realpower", 0, 1.0,
+			".1.3.6.1.2.1.33.1.4.4.1.4.0", NULL, SU_FLAG_OK, NULL),
+		snmp_info_default("output.current", 0, 0.1,
+			".1.3.6.1.2.1.33.1.4.4.1.3.0", NULL, SU_FLAG_OK, NULL),
+		snmp_info_default("ups.id", ST_FLAG_STRING, SU_INFOSIZE,
+			".1.3.6.1.2.1.33.1.1.5.0", NULL, SU_FLAG_OK, NULL),
+		snmp_info_default("ambient.temperature", 0, 1.0,
+			".1.3.6.1.4.1.318.1.1.10.2.3.2.1.4.1", NULL, SU_FLAG_OK, NULL),
+		snmp_info_sentinel
+	};
+	char list[] = "input.current, ups.id,output.realpower,ambient.temperature";
+	int failed = 0;
+
+	upsdrv_makevartable();
+	storeval(SU_VAR_ZEROINVALID, list);
+	su_load_zeroinvalid();
+
+	su_setinfo(&test_reading_info[0], "0");
+	failed += expect_info("listed reading of 0", "input.current", NULL);
+
+	su_setinfo(&test_reading_info[0], "1.5");
+	failed += expect_info("listed reading", "input.current", "1.5");
+
+	su_setinfo(&test_reading_info[0], "0");
+	failed += expect_info("listed reading back to 0", "input.current", NULL);
+
+	su_setinfo(&test_reading_info[1], "0");
+	failed += expect_info("listed reading of 0, after a comma without space", "output.realpower", NULL);
+
+	su_setinfo(&test_reading_info[2], "0");
+	failed += expect_info("reading of 0 not listed", "output.current", "0");
+
+	su_setinfo(&test_reading_info[3], "0");
+	failed += expect_info("listed string of 0", "ups.id", "0");
+
+	/* snmp-ups publishes ambient.temperature with one decimal */
+	su_setinfo(&test_reading_info[4], "21.5");
+	failed += expect_info("listed reading with decimals", "ambient.temperature", "21.5");
+
+	su_setinfo(&test_reading_info[4], "0.0");
+	failed += expect_info("listed reading of 0 with decimals", "ambient.temperature", NULL);
+
+	/* upsdrv_cleanup() frees the parsed list */
+	upsdrv_cleanup();
+	vartab_free();
+
+	return failed;
+}
+
 int main(void)
 {
 	static snmp_info_t test_snmp_info[] = {
@@ -152,6 +221,8 @@ int main(void)
 	failed += expect_result("APC shutdown delay",
 		su_setvar("ups.delay.shutdown", "90"), STAT_SET_HANDLED);
 	failed += check_set_calls("APC shutdown delay", 1);
+
+	failed += test_zeroinvalid();
 
 	dstate_free();
 	snmp_info = NULL;

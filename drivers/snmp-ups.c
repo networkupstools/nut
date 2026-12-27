@@ -174,6 +174,12 @@ static int current_device_number = 0;
 static bool_t daisychain_enabled = FALSE;
 static daisychain_info_t **daisychain_info = NULL;
 
+/* NUT variables which the "zeroinvalid" option lists: a NULL-terminated
+ * array of pointers into zeroinvalid_buf, parsed once at startup since
+ * su_setinfo() checks every numeric reading against it */
+static char *zeroinvalid_buf = NULL;
+static char **zeroinvalid_vars = NULL;
+
 /* pointer to the Snmp2Nut lookup table */
 mib2nut_info_t *mib2nut_info;
 /* FIXME: to be trashed */
@@ -183,7 +189,7 @@ static const char *mibname;
 static const char *mibvers;
 
 #define DRIVER_NAME	"Generic SNMP UPS driver"
-#define DRIVER_VERSION	"1.43"
+#define DRIVER_VERSION	"1.44"
 
 /* driver description structure */
 upsdrv_info_t	upsdrv_info = {
@@ -605,6 +611,8 @@ void upsdrv_makevartable(void)
 		"Disable transfer OIDs (use on APCC Symmetras)");
 	addvar(VAR_FLAG, "symmetrathreephase",
 		"Enable APCC three phase Symmetra quirks (use on APCC three phase Symmetras)");
+	addvar(VAR_VALUE, SU_VAR_ZEROINVALID,
+		"Comma-separated list of variables which the device reports as 0 when it does not measure them (not published while 0)");
 	addvar(VAR_VALUE, SU_VAR_SECLEVEL,
 		"Set the securityLevel used for SNMPv3 messages (default=noAuthNoPriv, allowed: authNoPriv,authPriv)");
 	addvar(VAR_VALUE | VAR_SENSITIVE, SU_VAR_SECNAME,
@@ -815,6 +823,8 @@ void upsdrv_initups(void)
 		/* fatalx(EXIT_FAILURE, "Marking the exit code as failure since the driver is not started now"); */
 	}
 
+	su_load_zeroinvalid();
+
 	/* init SNMP library, etc... */
 	nut_snmp_init(progname, device_path);
 
@@ -978,6 +988,10 @@ void upsdrv_cleanup(void)
 	/* General cleanup */
 	if (daisychain_info)
 		free(daisychain_info);
+	free(zeroinvalid_vars);
+	free(zeroinvalid_buf);
+	zeroinvalid_vars = NULL;
+	zeroinvalid_buf = NULL;
 
 	/* Net-SNMP specific cleanup */
 	nut_snmp_cleanup();
@@ -1840,6 +1854,58 @@ static void disable_transfer_oids(void)
 	}
 }
 
+/* Parse the "zeroinvalid" option into zeroinvalid_vars. The option is not
+ * reloadable (a new value needs a driver restart), so this runs once. */
+void su_load_zeroinvalid(void)
+{
+	const char *list = getval(SU_VAR_ZEROINVALID);
+	char *token, *last = NULL;
+	size_t count = 0;
+
+	free(zeroinvalid_vars);
+	free(zeroinvalid_buf);
+	zeroinvalid_vars = NULL;
+	zeroinvalid_buf = NULL;
+
+	if (list == NULL)
+		return;
+
+	zeroinvalid_buf = xstrdup(list);
+	for (token = strtok_r(zeroinvalid_buf, ", ", &last); token != NULL;
+	     token = strtok_r(NULL, ", ", &last)) {
+		zeroinvalid_vars = (char **)xrealloc(zeroinvalid_vars,
+			(count + 2) * sizeof(char *));
+		zeroinvalid_vars[count++] = token;
+		zeroinvalid_vars[count] = NULL;
+		upsdebugx(1, "%s: %s is not published while it reads 0",
+			__func__, token);
+	}
+}
+
+/* Whether value is a reading of 0 of a NUT variable info_type which the
+ * "zeroinvalid" option lists; the reading may have decimals (e.g. "0.0"
+ * for ambient.temperature) */
+static bool_t su_zeroinvalid(const char *info_type, const char *value)
+{
+	char **var;
+	char *end;
+	double reading;
+
+	if (zeroinvalid_vars == NULL)
+		return FALSE;
+
+	reading = strtod(value, &end);
+	if (end == value || *end != '\0' || !d_equal(reading, 0))
+		return FALSE;
+
+	for (var = zeroinvalid_vars; *var != NULL; var++) {
+		if (!strcmp(*var, info_type))
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
 /* Universal function to add or update info element.
  * If value is NULL, use the default one (su_info_p->dfl) if provided */
 void su_setinfo(snmp_info_t *su_info_p, const char *value)
@@ -1931,11 +1997,14 @@ void su_setinfo(snmp_info_t *su_info_p, const char *value)
 	if ((strcasecmp(su_info_p->info_type, "ups.status"))
 	&&  (strcasecmp(strrchr(su_info_p->info_type, '.'), ".alarm"))
 	) {
-		/* A numeric lookup can identify an unavailable reading before scaling.
+		/* A numeric lookup can identify an unavailable reading before scaling,
+		 * and some devices report 0 for a reading which they do not measure
+		 * (the "zeroinvalid" option lists those).
 		 * Withdraw the previous reading and keep polling for its return. */
-		if ((su_info_p->flags & SU_FLAG_NAINVALID)
-		&& !(su_info_p->info_flags & ST_FLAG_STRING)
-		&& value != NULL && !strcmp(value, "N/A")) {
+		if (!(su_info_p->info_flags & ST_FLAG_STRING)
+		&& value != NULL
+		&& (((su_info_p->flags & SU_FLAG_NAINVALID) && !strcmp(value, "N/A"))
+		 || su_zeroinvalid(su_info_p->info_type, value))) {
 			dstate_delinfo(info_type);
 			return;
 		}

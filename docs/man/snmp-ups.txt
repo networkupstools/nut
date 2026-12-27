@@ -150,6 +150,19 @@ the hardware.  This will remove input.transfer.low and input.transfer.high
 from the list of variables.  This should only be used on APCC Symmetra
 equipment which has strangeness in the three-phase power reporting.
 
+*zeroinvalid*='list'::
+Comma-separated list of variables (e.g. `input.current,output.realpower`)
+which the device reports as 0 when it does not measure them, as some network
+cards do for objects of the UPS MIB which they do not implement.  The driver
+does not publish such a reading while it is 0, but keeps polling it, so it
+appears once it is not 0.  List only variables which are never 0 on that
+device while it measures them: a real reading of 0 is withdrawn as well.
+Text values are not affected (default: none).
++
+The items may also be separated by a comma and spaces; in that case,
+double-quote the whole list in linkman:ups.conf[5], for example
+`zeroinvalid = "input.current, output.realpower"`.
+
 *secLevel*='value'::
 Set the securityLevel used for SNMPv3 messages (default=noAuthNoPriv,
 allowed: authNoPriv,authPriv)
