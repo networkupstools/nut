@@ -366,6 +366,11 @@ https://github.com/networkupstools/nut/milestone/13
       and wedge the device if it was killed mid-exchange; now we retry on more
       failure causes than just a timeout; quieter retry logging to avoid
       severe syslog/journal thrashing. [PR #3571, #3414]
+    * Fixed USB memory cleanup: free the configured regular-expression
+      matcher (`regex_matcher`) with the regex matcher cleanup path instead
+      of the exact matcher path in `upsdrv_cleanup()`, and release duplicated
+      USB device strings before overwriting or returning on rejected
+      enumeration callbacks. [issue #3978, PR #3979]
 
  - `bcmxcp` driver updates:
     * Validate current-alarm response lengths against the alarm map, preserving
