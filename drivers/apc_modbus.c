@@ -43,7 +43,7 @@
 #endif
 
 #define DRIVER_NAME	"NUT APC Modbus driver " DRIVER_NAME_NUT_MODBUS_HAS_USB_WITH_STR " USB support (libmodbus link type: " NUT_MODBUS_LINKTYPE_STR ")"
-#define DRIVER_VERSION	"0.24"
+#define DRIVER_VERSION	"0.25"
 
 #if defined NUT_MODBUS_HAS_USB
 
@@ -1834,9 +1834,23 @@ static int _apc_modbus_usb_device_match_func(USBDevice_t *hd, void *privdata)
 
 static USBDeviceMatcher_t apc_modbus_usb_device_matcher = { &_apc_modbus_usb_device_match_func, NULL, NULL };
 
+static void _apc_modbus_usb_free_device(USBDevice_t *dev)
+{
+	if (dev == NULL) {
+		return;
+	}
+
+	free(dev->Vendor);
+	free(dev->Product);
+	free(dev->Serial);
+	memset(dev, 0, sizeof(USBDevice_t));
+}
+
 static void _apc_modbus_usb_lib_to_nut(const modbus_usb_device_t *device, USBDevice_t *out)
 {
-	/* This makes a USBDevice_t from modbus_usb_device_t so we can use our matchers */
+	/* This makes a USBDevice_t from modbus_usb_device_t so we can use our matchers.
+	 * The destination struct must be zero-initialized or previously populated by
+	 * this function so any prior duplicated strings can be freed first. */
 
 	static char bus_buf[4], device_buf[4], bus_port_buf[4];
 	int res;
@@ -1844,13 +1858,13 @@ static void _apc_modbus_usb_lib_to_nut(const modbus_usb_device_t *device, USBDev
 	assert(device != NULL);
 	assert(out != NULL);
 
-	memset(out, 0, sizeof(USBDevice_t));
+	_apc_modbus_usb_free_device(out);
 
 	out->VendorID = device->vid;
 	out->ProductID = device->pid;
-	out->Vendor = device->vendor_str ? strdup(device->vendor_str) : NULL;
-	out->Product = device->product_str ? strdup(device->product_str) : NULL;
-	out->Serial = device->serial_str ? strdup(device->serial_str) : NULL;
+	out->Vendor = device->vendor_str ? xstrdup(device->vendor_str) : NULL;
+	out->Product = device->product_str ? xstrdup(device->product_str) : NULL;
+	out->Serial = device->serial_str ? xstrdup(device->serial_str) : NULL;
 	out->bcdDevice = device->bcd_device;
 
 	res = snprintf(bus_buf, sizeof(bus_buf), "%03u", device->bus);
@@ -1900,6 +1914,7 @@ static int _apc_modbus_usb_callback(const modbus_usb_device_t *device)
 
 	if (current_matcher == NULL) {
 		upsdebug_with_errno(1, "%s: Failed to match!", __func__);
+		_apc_modbus_usb_free_device(&usbdevice);
 		return -1;
 	}
 
@@ -1915,6 +1930,7 @@ static int _apc_modbus_usb_callback(const modbus_usb_device_t *device)
 	hid_desc = Parse_ReportDesc(device->hid_report_descriptor_buf, (usb_ctrl_charbufsize)device->hid_report_descriptor_len);
 	if (!hid_desc) {
 		upsdebug_with_errno(1, "%s: Failed to parse report descriptor!", __func__);
+		_apc_modbus_usb_free_device(&usbdevice);
 		return -1;
 	}
 
@@ -1933,6 +1949,7 @@ static int _apc_modbus_usb_callback(const modbus_usb_device_t *device)
 	if (hid_rtu_rx == NULL || hid_rtu_tx == NULL) {
 		upsdebugx(1, "%s: No Modbus USB report descriptor found", __func__);
 		Free_ReportDesc(hid_desc);
+		_apc_modbus_usb_free_device(&usbdevice);
 		return -1;
 	}
 
@@ -2190,15 +2207,11 @@ void upsdrv_cleanup(void)
 
 #if defined NUT_MODBUS_HAS_USB
 	USBFreeExactMatcher(reopen_matcher);
-	USBFreeExactMatcher(regex_matcher);
+	reopen_matcher = NULL;
+	USBFreeRegexMatcher(regex_matcher);
+	regex_matcher = NULL;
+	best_matcher = NULL;
 
-	if (usbdevice.Vendor)
-		free(usbdevice.Vendor);
-	if (usbdevice.Product)
-		free(usbdevice.Product);
-	if (usbdevice.Serial)
-		free(usbdevice.Serial);
-
-	memset(&usbdevice, 0, sizeof(usbdevice));
+	_apc_modbus_usb_free_device(&usbdevice);
 #endif /* defined NUT_MODBUS_HAS_USB */
 }
