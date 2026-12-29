@@ -315,6 +315,26 @@ else !WITH_USB
 EXTRA_DIST += bcmxcp_usb_transport_utest.c
 endif !WITH_USB
 
+if WITH_MODBUS_USB
+TESTS += apc_modbus_usb_match_utest
+apc_modbus_usb_match_utest_SOURCES = apc_modbus_usb_match_utest.c
+nodist_apc_modbus_usb_match_utest_SOURCES = hidparser.c
+apc_modbus_usb_match_utest_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS) $(LIBMODBUS_CFLAGS) -DDRIVERS_MAIN_WITHOUT_MAIN=1
+if HAVE_LIBREGEX
+apc_modbus_usb_match_utest_CFLAGS += $(LIBREGEX_CFLAGS)
+endif HAVE_LIBREGEX
+apc_modbus_usb_match_utest_LDADD = $(top_builddir)/drivers/libdummy_libusb.la $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+apc_modbus_usb_match_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+apc_modbus_usb_match_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBMODBUS_LIBS) $(LIBUSB_LIBS) -lm
+if HAVE_LIBREGEX
+apc_modbus_usb_match_utest_LDADD += $(LIBREGEX_LIBS)
+endif HAVE_LIBREGEX
+else !WITH_MODBUS_USB
+EXTRA_DIST += apc_modbus_usb_match_utest.c
+endif !WITH_MODBUS_USB
+
 if WITH_GPIO
 TESTS += gpiotest
 

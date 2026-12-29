@@ -43,7 +43,7 @@
 #endif
 
 #define DRIVER_NAME	"NUT APC Modbus driver " DRIVER_NAME_NUT_MODBUS_HAS_USB_WITH_STR " USB support (libmodbus link type: " NUT_MODBUS_LINKTYPE_STR ")"
-#define DRIVER_VERSION	"0.24"
+#define DRIVER_VERSION	"0.25"
 
 #if defined NUT_MODBUS_HAS_USB
 
@@ -1881,6 +1881,7 @@ static int _apc_modbus_usb_callback(const modbus_usb_device_t *device)
 	HIDData_t *hid_cur_item, *hid_rtu_rx = NULL, *hid_rtu_tx = NULL;
 	HIDNode_t hid_cur_usage;
 	USBDeviceMatcher_t *current_matcher;
+	int ret;
 
 	if (device == NULL) {
 		upslogx(LOG_ERR, "%s: NULL device passed", __func__);
@@ -1889,18 +1890,22 @@ static int _apc_modbus_usb_callback(const modbus_usb_device_t *device)
 
 	_apc_modbus_usb_lib_to_nut(device, &usbdevice);
 
-	current_matcher = best_matcher;
-	while (current_matcher != NULL) {
-		if (current_matcher->match_function(&usbdevice, current_matcher->privdata) == 1) {
-			break;
+	upsdebugx(2, "%s: Trying to match device", __func__);
+	for (current_matcher = best_matcher; current_matcher != NULL; current_matcher = current_matcher->next) {
+		ret = current_matcher->match_function(&usbdevice, current_matcher->privdata);
+		if (ret == 0) {
+			upsdebugx(2, "%s: Device does not match - skipping", __func__);
+			return -1;
+		} else if (ret == -1) {
+			upsdebug_with_errno(1, "%s: matcher failed", __func__);
+			return -1;
+		} else if (ret == -2) {
+			upsdebugx(2, "%s: matcher: unspecified error", __func__);
+			return -1;
+		} else if (ret != 1) {
+			upsdebugx(2, "%s: matcher returned unexpected status %d - skipping", __func__, ret);
+			return -1;
 		}
-
-		current_matcher = current_matcher->next;
-	}
-
-	if (current_matcher == NULL) {
-		upsdebug_with_errno(1, "%s: Failed to match!", __func__);
-		return -1;
 	}
 
 	upsdebugx(2, "%s: Matched %s %s (USB VID/PID %04x:%04x)", __func__, device->vendor_str, device->product_str, device->vid, device->pid);
