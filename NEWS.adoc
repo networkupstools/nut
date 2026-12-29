@@ -366,6 +366,11 @@ https://github.com/networkupstools/nut/milestone/13
       and wedge the device if it was killed mid-exchange; now we retry on more
       failure causes than just a timeout; quieter retry logging to avoid
       severe syslog/journal thrashing. [PR #3571, #3414]
+    * Fixed USB device matcher chain evaluation to require every active
+      matcher (`regex_matcher`, `reopen_matcher`, and the supported-device
+      table matcher) to succeed instead of stopping at the first match,
+      fixing multi-UPS selection by `serial` and other USB filter options.
+      [issue #3976]
 
  - `bcmxcp` driver updates:
     * Validate current-alarm response lengths against the alarm map, preserving
