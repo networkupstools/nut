@@ -19,6 +19,7 @@
    Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 
    2021/03/19 - Version 0.70 - Initial release, based on solis driver
+   2026/12/29 - Version 0.74 - Add APC Back-UPS BZ1500PBI-BR (model 186)
 
 */
 
@@ -35,7 +36,7 @@
 #include "microsol-apc.h"
 
 #define DRIVER_NAME	"APC Back-UPS BR series UPS driver"
-#define DRIVER_VERSION	"0.73"
+#define DRIVER_VERSION	"0.74"
 
 /* driver description structure */
 upsdrv_info_t upsdrv_info = {
@@ -85,6 +86,9 @@ void set_ups_model(void)
 	case 191:
 		model_name = "BZ2200BI-BR";
 		break;
+	case 186:
+		model_name = "BZ1500PBI-BR";
+		break;
 	default:
 		model_name = "Unknown UPS";
 	}
@@ -100,6 +104,7 @@ void scan_received_pack_model_specific(void)
 	unsigned int model_index;
 	float real_power_curve_1, real_power_curve_2, real_power_curve_3;
 	float power_difference_1, power_difference_2, power_difference_3;
+	double power_curve_va1, power_curve_va2, power_curve_lin, power_curve_re;
 	bool_t recharging;
 
 	/* Extract unprocessed data from packet */
@@ -143,6 +148,12 @@ void scan_received_pack_model_specific(void)
 
 		if (output_voltage < 100.0)
 			output_voltage = 100;
+	} else if (ups_model == 186 && line_unpowered) {
+		/* BZ1500PBI-BR on battery: same quadratic curve as the solis
+		 * driver's STAY1200_USB handling (solis model 16). Untested. */
+		output_voltage = output_voltage * (output_voltage * 2.0 / 128.0)
+		    * OUTPUT_VOLTAGE_MULTIPLIER_A[model_index][line_unpowered][relay_state]
+		    + OUTPUT_VOLTAGE_MULTIPLIER_B[model_index][line_unpowered][relay_state];
 	} else {
 		output_voltage = OUTPUT_VOLTAGE_MULTIPLIER_A[model_index][line_unpowered][relay_state] * output_voltage + OUTPUT_VOLTAGE_MULTIPLIER_B[model_index][line_unpowered][relay_state];
 	}
@@ -158,22 +169,41 @@ void scan_received_pack_model_specific(void)
 	apparent_power = output_current * output_voltage;
 
 	real_power = received_packet[7] + 256 * received_packet[8];
-	real_power_curve_1 = REAL_POWER_CURVE_SELECTOR_A1[model_index][relay_state] * real_power + REAL_POWER_CURVE_SELECTOR_B1[model_index][relay_state];
-	real_power_curve_2 = REAL_POWER_CURVE_SELECTOR_A2[model_index][relay_state] * real_power + REAL_POWER_CURVE_SELECTOR_B2[model_index][relay_state];
-	real_power_curve_3 = REAL_POWER_CURVE_SELECTOR_A3[model_index][relay_state] * real_power + REAL_POWER_CURVE_SELECTOR_B3[model_index][relay_state];
 
-	/* NOTE: Use of fabs() matches the type of `double apparent_power` as
-	 * defined in microsol-common.c, although others here are `float`: */
-	power_difference_1 = fabs(real_power_curve_1 - apparent_power);
-	power_difference_2 = fabs(real_power_curve_2 - apparent_power);
-	power_difference_3 = fabs(real_power_curve_3 - apparent_power);
+	if (ups_model == 186) {
+		/* BZ1500PBI-BR: same real power estimation as the solis driver's
+		 * STAY1200_USB handling (solis model 16); the generic selector
+		 * curves above do not apply to this model. */
+		power_curve_va1 = 5.968 * apparent_power - 284.36;
+		power_curve_va2 = 7.149 * apparent_power - 567.18;
+		power_curve_lin = 0.1664 * real_power + 49.182;
+		power_curve_re = 0.1519 * real_power + 32.644;
 
-	if (power_difference_1 < power_difference_2 && power_difference_1 < power_difference_3) {
-		real_power = REAL_POWER_MULTIPLIER_A1[model_index][relay_state] * real_power + REAL_POWER_MULTIPLIER_B1[model_index][relay_state];
-	} else if (power_difference_2 < power_difference_3) {
-		real_power = REAL_POWER_MULTIPLIER_A2[model_index][relay_state] * real_power + REAL_POWER_MULTIPLIER_B2[model_index][relay_state];
+		if (fabs(power_curve_va1 - real_power) < fabs(power_curve_va2 - real_power))
+			real_power = power_curve_lin;
+		else
+			real_power = power_curve_re;
+
+		if (output_current < 0.7)
+			real_power = apparent_power;
 	} else {
-		real_power = REAL_POWER_MULTIPLIER_A3[model_index][relay_state] * real_power + REAL_POWER_MULTIPLIER_B3[model_index][relay_state];
+		real_power_curve_1 = REAL_POWER_CURVE_SELECTOR_A1[model_index][relay_state] * real_power + REAL_POWER_CURVE_SELECTOR_B1[model_index][relay_state];
+		real_power_curve_2 = REAL_POWER_CURVE_SELECTOR_A2[model_index][relay_state] * real_power + REAL_POWER_CURVE_SELECTOR_B2[model_index][relay_state];
+		real_power_curve_3 = REAL_POWER_CURVE_SELECTOR_A3[model_index][relay_state] * real_power + REAL_POWER_CURVE_SELECTOR_B3[model_index][relay_state];
+
+		/* NOTE: Use of fabs() matches the type of `double apparent_power` as
+		 * defined in microsol-common.c, although others here are `float`: */
+		power_difference_1 = fabs(real_power_curve_1 - apparent_power);
+		power_difference_2 = fabs(real_power_curve_2 - apparent_power);
+		power_difference_3 = fabs(real_power_curve_3 - apparent_power);
+
+		if (power_difference_1 < power_difference_2 && power_difference_1 < power_difference_3) {
+			real_power = REAL_POWER_MULTIPLIER_A1[model_index][relay_state] * real_power + REAL_POWER_MULTIPLIER_B1[model_index][relay_state];
+		} else if (power_difference_2 < power_difference_3) {
+			real_power = REAL_POWER_MULTIPLIER_A2[model_index][relay_state] * real_power + REAL_POWER_MULTIPLIER_B2[model_index][relay_state];
+		} else {
+			real_power = REAL_POWER_MULTIPLIER_A3[model_index][relay_state] * real_power + REAL_POWER_MULTIPLIER_B3[model_index][relay_state];
+		}
 	}
 
 	/* If real power is greater than apparent power, invert values */
