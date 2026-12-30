@@ -1545,6 +1545,7 @@ endif !DOC_INSTALL_SELECTED_MANS_PROGS_BUILT
 # options. However it is not as special as serial-and/or-usb (nutdrv_qx) above.
 SRC_MODBUS_PAGES = \
 	phoenixcontact_modbus.txt \
+	phoenixtec_modbus.txt \
 	generic_modbus.txt \
 	huawei-ups2000.txt \
 	socomec_jbus.txt   \
@@ -1554,6 +1555,7 @@ SRC_MODBUS_PAGES = \
 
 INST_MAN_MODBUS_PAGES = \
 	phoenixcontact_modbus.$(MAN_SECTION_CMD_SYS) \
+	phoenixtec_modbus.$(MAN_SECTION_CMD_SYS) \
 	generic_modbus.$(MAN_SECTION_CMD_SYS) \
 	huawei-ups2000.$(MAN_SECTION_CMD_SYS) \
 	socomec_jbus.$(MAN_SECTION_CMD_SYS)   \
@@ -1575,6 +1577,7 @@ endif ! SOME_DRIVERS
 
 INST_HTML_MODBUS_MANS = \
 	phoenixcontact_modbus.html \
+	phoenixtec_modbus.html \
 	generic_modbus.html \
 	huawei-ups2000.html \
 	socomec_jbus.html   \
