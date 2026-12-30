@@ -170,7 +170,7 @@ https://github.com/networkupstools/nut/milestone/13
    string reads, the driver attempts a rate-limited `libusb_reset_device()`
    with a 60-second default cooldown. This recovers wedged UPS firmware
    such as the Vertiv Liebert PSI5 `10af:0002`.
-   [issue #3981]
+   [issue #3981, PR #3986]
 
  - USB drivers now prefer the longer of conflicting HID report descriptor
    lengths for EcoFlow devices using USB ID `3746:ffff`. This makes the
