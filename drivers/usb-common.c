@@ -19,6 +19,7 @@
 
 #include "config.h"	/* must be first */
 #include "common.h"
+#include "main.h"
 #include "usb-common.h"
 #include "state.h"
 
@@ -683,4 +684,138 @@ void nut_usb_request_gap_done(int ret, double gap_us)
 			usb_request_min_gap_us > 0 ? 2 * usb_request_min_gap_us : 100);
 		hinted = 1;
 	}
+}
+
+static int	usb_reset_on_reconnect = 0;
+static long	usb_reset_cooldown_sec = USB_RESET_COOLDOWN_SEC_DEFAULT;
+static st_tree_timespec_t	usb_reset_last_time;
+static int	usb_reset_have_last_time = 0;
+static int	usb_reset_timestamp_pending = 0;
+static int	usb_reset_pending_settle = 0;
+static int	usb_reconnect_reset_context = 0;
+
+void nut_usb_set_reset_on_reconnect(int enabled)
+{
+	usb_reset_on_reconnect = enabled ? 1 : 0;
+}
+
+void nut_usb_set_reset_cooldown_sec(const char *val)
+{
+	long	l = 0;
+
+	if (!str_to_long(val, &l, 10) || l < 0) {
+		fatalx(EXIT_FAILURE,
+			"%s: could not parse usb_reset_cooldown_sec '%s'",
+			__func__, val);
+	}
+
+	if (l > USB_RESET_COOLDOWN_SEC_MAX) {
+		upslogx(LOG_WARNING,
+			"%s: usb_reset_cooldown_sec %ld is too large, using %ld",
+			__func__, l, USB_RESET_COOLDOWN_SEC_MAX);
+		l = USB_RESET_COOLDOWN_SEC_MAX;
+	}
+
+	usb_reset_cooldown_sec = l;
+}
+
+int nut_usb_reset_cooldown_ready(void)
+{
+	st_tree_timespec_t	now;
+	double	elapsed;
+
+	if (!usb_reset_on_reconnect || exit_flag != 0) {
+		return 0;
+	}
+
+	if (usb_reset_cooldown_sec <= 0) {
+		return 1;
+	}
+
+	if (usb_reset_timestamp_pending) {
+		if (state_get_timestamp(&now) == 0) {
+			usb_reset_last_time = now;
+			usb_reset_have_last_time = 1;
+			usb_reset_timestamp_pending = 0;
+		}
+		upsdebugx(2, "%s: previous USB reset timestamp pending; deferring reset",
+			__func__);
+		return 0;
+	}
+
+	if (!usb_reset_have_last_time) {
+		return 1;
+	}
+
+	if (state_get_timestamp(&now) != 0) {
+		upsdebugx(2, "%s: failed to read timestamp; deferring USB reset",
+			__func__);
+		return 0;
+	}
+
+	elapsed = difftime_st_tree_timespec(now, usb_reset_last_time);
+	if (elapsed < 0) {
+		upsdebugx(2, "%s: timestamp moved backward (%.1fs); re-anchoring USB reset cooldown",
+			__func__, elapsed);
+		usb_reset_last_time = now;
+		return 0;
+	}
+
+	if (elapsed < (double)usb_reset_cooldown_sec) {
+		upsdebugx(2, "%s: USB reset on cooldown (%.1fs remaining of %lds)",
+			__func__, (double)usb_reset_cooldown_sec - elapsed,
+			usb_reset_cooldown_sec);
+		return 0;
+	}
+
+	return 1;
+}
+
+void nut_usb_record_reset_done(void)
+{
+	if (state_get_timestamp(&usb_reset_last_time) == 0) {
+		usb_reset_have_last_time = 1;
+		usb_reset_timestamp_pending = 0;
+	} else {
+		usb_reset_timestamp_pending = 1;
+		upsdebugx(2, "%s: failed to record USB reset timestamp; deferring next reset until timestamp succeeds",
+			__func__);
+	}
+}
+
+void nut_usb_set_reconnect_reset_context(int active)
+{
+	usb_reconnect_reset_context = active ? 1 : 0;
+}
+
+int nut_usb_is_reconnect_reset_context(void)
+{
+	return (usb_reset_on_reconnect && usb_reconnect_reset_context) ? 1 : 0;
+}
+
+void nut_usb_mark_reset_pending_settle(void)
+{
+	usb_reset_pending_settle = 1;
+}
+
+int nut_usb_take_reset_pending_settle(void)
+{
+	int	pending = usb_reset_pending_settle;
+
+	usb_reset_pending_settle = 0;
+	return pending;
+}
+
+int nut_usb_reset_wait_settle(int seconds)
+{
+	int	i;
+
+	for (i = 0; i < seconds; i++) {
+		if (exit_flag != 0) {
+			return -1;
+		}
+		sleep(1);
+	}
+
+	return (exit_flag != 0) ? -1 : 0;
 }

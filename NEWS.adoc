@@ -164,6 +164,14 @@ https://github.com/networkupstools/nut/milestone/13
    releases).
    [issue #3926, PR #3941]
 
+ - `usbhid-ups` with the `libusb-1.0` backend now accepts opt-in
+   `usb_reset_on_reconnect` and `usb_reset_cooldown_sec` options. When
+   reconnecting to a previously opened UPS after an I/O stall or stalled
+   string reads, the driver attempts a rate-limited `libusb_reset_device()`
+   with a 60-second default cooldown. This recovers wedged UPS firmware
+   such as the Vertiv Liebert PSI5 `10af:0002`.
+   [issue #3981]
+
  - USB drivers now prefer the longer of conflicting HID report descriptor
    lengths for EcoFlow devices using USB ID `3746:ffff`. This makes the
    complete descriptor available on affected River 3 Plus firmware while

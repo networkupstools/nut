@@ -366,6 +366,7 @@ AC_DEFUN([NUT_CHECK_LIBUSB],
                 dnl DEFINE WITH_USB_BUSPORT
                 dnl #endif
                 AC_CHECK_FUNCS(libusb_get_port_number, [nut_cv_with_usb_busport=yes])
+                AC_CHECK_FUNCS(libusb_get_port_numbers)
             ])
             AC_LANG_POP([C])
 
@@ -591,6 +592,7 @@ AC_DEFUN([NUT_CHECK_LIBUSB],
                     AC_CHECK_FUNCS(libusb_kernel_driver_active libusb_set_auto_detach_kernel_driver libusb_detach_kernel_driver libusb_detach_kernel_driver_np)
 
                     AC_CHECK_FUNCS(libusb_get_port_number)
+                    AC_CHECK_FUNCS(libusb_get_port_numbers)
                 ])
                 AC_LANG_POP([C])
 

@@ -972,6 +972,12 @@ static int nut_libusb_get_interrupt(
 	return nut_libusb_strerror(ret, __func__);
 }
 
+int nut_usb_try_reset_and_close(usb_dev_handle **udevp)
+{
+	NUT_UNUSED_VARIABLE(udevp);
+	return 0;
+}
+
 static void nut_libusb_close(usb_dev_handle *udev)
 {
 	if (!udev) {

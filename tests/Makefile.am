@@ -308,11 +308,20 @@ if ENABLE_SHARED_PRIVATE_LIBS
 bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
 endif ENABLE_SHARED_PRIVATE_LIBS
 bcmxcp_usb_transport_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBUSB_LIBS) -lm
+
+TESTS += usb_reset_reconnect_utest
+usb_reset_reconnect_utest_SOURCES = usb_reset_reconnect_utest.c
+usb_reset_reconnect_utest_CFLAGS = $(AM_CFLAGS) $(LIBUSB_CFLAGS) -I$(top_srcdir)/drivers -DDRIVERS_MAIN_WITHOUT_MAIN=1
+usb_reset_reconnect_utest_LDADD = $(top_builddir)/common/libcommonversion.la
+if ENABLE_SHARED_PRIVATE_LIBS
+usb_reset_reconnect_utest_LDADD += $(top_builddir)/common/libnutprivate-@NUT_SOURCE_GITREV_SEMVER_UNDERSCORES@-common-all.la
+endif ENABLE_SHARED_PRIVATE_LIBS
+usb_reset_reconnect_utest_LDADD += $(top_builddir)/drivers/libdummy_mockdrv.la $(LIBUSB_LIBS) -lm
 else !WITH_LIBUSB_1_0
-EXTRA_DIST += bcmxcp_usb_transport_utest.c
+EXTRA_DIST += bcmxcp_usb_transport_utest.c usb_reset_reconnect_utest.c
 endif !WITH_LIBUSB_1_0
 else !WITH_USB
-EXTRA_DIST += bcmxcp_usb_transport_utest.c
+EXTRA_DIST += bcmxcp_usb_transport_utest.c usb_reset_reconnect_utest.c
 endif !WITH_USB
 
 if WITH_GPIO
