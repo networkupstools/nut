@@ -276,7 +276,7 @@ static struct meas measures[] = {
     /* 0x0080 through 0x0086 */
 	{0x00,SCALE_DECI,SIDE_N,"ups.temperature",NULL,NULL},
 	{0x01,SCALE_DECI,SIDE_I,NULL,"input.frequency","input.L1.frequency"},
-	{0x04,SCALE_DECI,SIDE_I,NULL,"input.voltge","input.L1-N.voltage"},
+	{0x04,SCALE_DECI,SIDE_I,NULL,"input.voltage","input.L1-N.voltage"},
 	{0x05,SCALE_DECI,SIDE_I,NULL,NULL,"input.L2-N.voltage"},
 	{0x06,SCALE_DECI,SIDE_I,NULL,NULL,"input.L3-N.voltage"},
     /* 0x0093 through 0x0095 */
