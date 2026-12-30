@@ -631,30 +631,40 @@ static void get_updated_info(void)
 {
 	unsigned char temp[256];
 	ssize_t tam;
+	unsigned int attempt;
 
 	check_shutdown_schedule();
 
-	/* get update package */
-	temp[0] = 0;		/* flush temp buffer */
-
-	upsdebugx(3, "%s: requesting %d bytes from ser_get_buf_len()", __func__, PACKET_SIZE);
-	tam = ser_get_buf_len(upsfd, temp, PACKET_SIZE, 3, 0);
-
-	upsdebugx(2, "%s: received %" PRIiSIZE " bytes from ser_get_buf_len()", __func__, tam);
-	if (tam > 0 && nut_debug_level >= 4)
-		upsdebug_hex(4, "received from ser_get_buf_len()", temp, (size_t)tam);
-
 	packet_parsed = false;
-	if (temp[24] == RESP_END) {
-		/* Packet boundary found, process packet */
-		comm_receive(temp, (size_t)tam);
 
-		packet_parsed = true;
-	} else {
-		/* Malformed packet received, possible boundary desynchronization. */
-		upsdebugx(3, "%s: Malformed packet received, trying to resynchronize...", __func__);
+	/* Some models (e.g. BZ1500PBI-BR) occasionally put an extra byte before a
+	 * frame. Read 25 bytes, get a malformed frame, resynchronize and try again
+	 * within the same update instead of reporting the data as stale for an
+	 * entire polling interval (which makes upsmon log COMMBAD and its NOTIFYCMD
+	 * fire). Three attempts are enough for a single glitch; if they all fail the
+	 * caller marks the data stale as before. */
+	for (attempt = 0; attempt < 3 && !packet_parsed; attempt++) {
+		/* get update package */
+		temp[0] = 0;		/* flush temp buffer */
 
-		resynchronize_packet ();
+		upsdebugx(3, "%s: requesting %d bytes from ser_get_buf_len()", __func__, PACKET_SIZE);
+		tam = ser_get_buf_len(upsfd, temp, PACKET_SIZE, 3, 0);
+
+		upsdebugx(2, "%s: received %" PRIiSIZE " bytes from ser_get_buf_len()", __func__, tam);
+		if (tam > 0 && nut_debug_level >= 4)
+			upsdebug_hex(4, "received from ser_get_buf_len()", temp, (size_t)tam);
+
+		if (tam == PACKET_SIZE && temp[24] == RESP_END) {
+			/* Packet boundary found, process packet */
+			comm_receive(temp, (size_t)tam);
+
+			packet_parsed = true;
+		} else {
+			/* Malformed packet received, possible boundary desynchronization. */
+			upsdebugx(3, "%s: Malformed packet received, trying to resynchronize...", __func__);
+
+			resynchronize_packet ();
+		}
 	}
 }
 
