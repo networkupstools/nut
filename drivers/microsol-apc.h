@@ -31,8 +31,8 @@
 static const unsigned int MODELS[MODEL_COUNT] = {
 	183	/* APC Back-UPS BZ2200I-BR */ ,
 	190	/* APC Back-UPS BZ1500-BR */ ,
-	191	/* APC Back-UPS BZ2200BI-BR */ ,
-	186	/* APC Back-UPS BZ1500PBI-BR */
+	186	/* APC Back-UPS BZ1500PBI-BR */,
+	191	/* APC Back-UPS BZ2200BI-BR */
 };
 
 /* Note: int type here is aligned with the "nominal_power"
@@ -41,8 +41,8 @@ static const unsigned int MODELS[MODEL_COUNT] = {
 static const int NOMINAL_POWER[MODEL_COUNT] = {
 	2200	/* Model 183 */ ,
 	1500	/* Model 190 */ ,
-	2200	/* Model 191 */ ,
-	1500	/* Model 186 */
+	1500	/* Model 186 */,
+	2200	/* Model 191 */
 };
 
 /* Curves for output voltage (depends on relay state and battery state)
@@ -60,13 +60,13 @@ static const float OUTPUT_VOLTAGE_MULTIPLIER_A[MODEL_COUNT][2][8] = {
 		{ 5.59, 9.47, 13.7, 0.0, 0.0, 0.0, 0.0, 0.0}
 	}	/* Model 190 */ ,
 	{
-		{ 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00},
-		{ 1.26, 1.26, 1.26, 1.26, 1.26, 1.26, 1.26, 1.26}
-	}	/* Model 191 */ ,
-	{
 		{ 1.1549, 1.0925, 0.0, 0.0, 1.0929, 1.0885, 0.0, 0.8654262224145391},
 		{ 7.9, 9.1, 17.6, 0.0, 0.0, 0.0, 0.0, 0.0}
-	}	/* Model 186 */
+	}	/* Model 186 */,
+	{
+		{ 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00},
+		{ 1.26, 1.26, 1.26, 1.26, 1.26, 1.26, 1.26, 1.26}
+	}	/* Model 191 */
 };
 
 static const float OUTPUT_VOLTAGE_MULTIPLIER_B[MODEL_COUNT][2][8] = {
@@ -79,13 +79,13 @@ static const float OUTPUT_VOLTAGE_MULTIPLIER_B[MODEL_COUNT][2][8] = {
 		{ 5.4, 6.5, 17.6, 0.0, 0.0, 0.0, 0.0, 0.0}
 	}	/* Model 190 */ ,
 	{
-		{ 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0},
-		{ -5.91, -5.91, -5.91, -5.91, -5.91, -5.91, -5.91, -5.91}
-	}	/* Model 191 */ ,
-	{
 		{ -6.9157, 11.026, 10.43, 0.0, -0.6109, 12.18, 0.0, 13.677},
 		{ 5.59, 9.47, 13.7, 0.0, 0.0, 0.0, 0.0, 0.0}
-	}	/* Model 186 */
+	}	/* Model 186 */,
+	{
+		{ 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0},
+		{ -5.91, -5.91, -5.91, -5.91, -5.91, -5.91, -5.91, -5.91}
+	}	/* Model 191 */
 };
 
 /* Curves for output current
@@ -100,14 +100,11 @@ static const float OUTPUT_CURRENT_MULTIPLIER_A[MODEL_COUNT][2] = {
 		0.1264,
 		0.1303
 	}	/* Model 190 */ ,
+	{ 0.1297, 0.06666667 }	/* Model 186 */,
 	{
 		0.13819999992847443,
 		0.08959999680519104
 	}	/* Model 191 */ ,
-	{
-		0.1297,
-		0.06666667
-	}	/* Model 186 */ ,
 };
 
 static const float OUTPUT_CURRENT_MULTIPLIER_B[MODEL_COUNT][2] = {
@@ -119,14 +116,11 @@ static const float OUTPUT_CURRENT_MULTIPLIER_B[MODEL_COUNT][2] = {
 		0.522,
 		0.468
 	}	/* Model 190 */ ,
+	{ 0.5387, 0.4 }	/* Model 186 */,
 	{
 		0.12999999523162842,
 		0.1881999969482422
-	}	/* Model 191 */ ,
-	{
-		0.5387,
-		0.4
-	}	/* Model 186 */
+	}	/* Model 191 */
 };
 
 /* Curves for input voltage (depends on nominal output voltage)
@@ -135,30 +129,30 @@ static const float OUTPUT_CURRENT_MULTIPLIER_B[MODEL_COUNT][2] = {
 static const float INPUT_VOLTAGE_MULTIPLIER_A[MODEL_COUNT][2] = {
 	{ 1.7937, 1.7937 }	/* Model 183 */ ,
 	{ 1.8, 1.8 }	/* Model 190 */ ,
-	{ 1.4825, 1.4952 }	/* Model 191 */ ,
-	{ 1.64, 1.64 }	/* Model 186 */
+	{ 1.64, 1.64 }	/* Model 186 */,
+	{ 1.4825, 1.4952 }	/* Model 191 */
 };
 
 static const float INPUT_VOLTAGE_MULTIPLIER_B[MODEL_COUNT][2] = {
 	{ 1.854, 1.854 }	/* Model 183 */ ,
 	{ 2.224, 2.224 }	/* Model 190 */ ,
-	{ 0.0853, -2.4241 }	/* Model 191 */ ,
-	{ 9.34, 6.34 }	/* Model 186 */
+	{ 9.34, 6.34 }	/* Model 186 */,
+	{ 0.0853, -2.4241 }	/* Model 191 */
 };
 
 /* Curves for battery voltage */
 static const float BATTERY_VOLTAGE_MULTIPLIER_A[MODEL_COUNT] = {
 	0.1551	/* Model 183 */ ,
 	0.1513	/* Model 190 */ ,
-	0.1543	/* Model 191 */ ,
-	0.1551	/* Model 186 */
+	0.1551	/* Model 186 */,
+	0.1543	/* Model 191 */
 };
 
 static const float BATTERY_VOLTAGE_MULTIPLIER_B[MODEL_COUNT] = {
 	0.0654	/* Model 183 */ ,
 	0.7153	/* Model 190 */ ,
-	0.1414	/* Model 191 */ ,
-	0.2525	/* Model 186 */
+	0.2525	/* Model 186 */,
+	0.1414	/* Model 191 */
 };
 
 /* Real power estimation curves (depends on relay state) */
@@ -169,73 +163,85 @@ static const float BATTERY_VOLTAGE_MULTIPLIER_B[MODEL_COUNT] = {
 static const float REAL_POWER_CURVE_SELECTOR_A1[MODEL_COUNT][8] = {
 	{ 0.24, 0.26, 0.0, 0.0, 0.24, 0.26, 0.0, 0.28 }	/* Model 183 */ ,
 	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 0.24, 0.26, 0.0, 0.0, 0.24, 0.26, 0.0, 0.28 }	/* Model 191 */
 };
 
 static const float REAL_POWER_CURVE_SELECTOR_B1[MODEL_COUNT][8] = {
 	{ 83.15, 81.23, 0.0, 0.0, 83.49, 79.05, 0.0, 85.67 }	/* Model 183 */ ,
 	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 83.15, 81.23, 0.0, 0.0, 83.49, 79.05, 0.0, 85.67 }	/* Model 191 */
 };
 
 static const float REAL_POWER_CURVE_SELECTOR_A2[MODEL_COUNT][8] = {
 	{ 0.0763, 0.081, 0.0919, 0.0, 0.0741, 0.0828, 0.0, 0.0938 }	/* Model 183 */ ,
 	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 0.0763, 0.081, 0.0919, 0.0, 0.0741, 0.0828, 0.0, 0.0938 }	/* Model 191 */
 };
 
 static const float REAL_POWER_CURVE_SELECTOR_B2[MODEL_COUNT][8] = {
 	{ 81.732, 94.459, 86.686, 0.0, 84.657, 84.999, 0.0, 78.097 }	/* Model 183 */ ,
 	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 81.732, 94.459, 86.686, 0.0, 84.657, 84.999, 0.0, 78.097 }	/* Model 191 */
 };
 
 static const float REAL_POWER_CURVE_SELECTOR_A3[MODEL_COUNT][8] = {
 	{ 0.0744, 0.0808, 0.0885, 0.0, 0.0732, 0.084, 0.0, 0.0955 }	/* Model 183 */ ,
 	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 0.0744, 0.0808, 0.0885, 0.0, 0.0732, 0.084, 0.0, 0.0955 }	/* Model 191 */
 };
 
 static const float REAL_POWER_CURVE_SELECTOR_B3[MODEL_COUNT][8] = {
 	{ 122.06, 122.9, 125.75, 0.0, 120.39, 108.52, 0.0, 92.239 }	/* Model 183 */ ,
 	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 122.06, 122.9, 125.75, 0.0, 120.39, 108.52, 0.0, 92.239 }	/* Model 191 */
 };
 
 static const float REAL_POWER_MULTIPLIER_A1[MODEL_COUNT][8] = {
 	{ 0.08040007075206226, 0.0894, 0.0999, 0.0, 0.0813, 0.0905, 0.0, 0.1005 }	/* Model 183 */ ,
 	{ 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 0.08040007075206226, 0.0894, 0.0999, 0.0, 0.0813, 0.0905, 0.0, 0.1005 }	/* Model 191 */
 };
 
 static const float REAL_POWER_MULTIPLIER_B1[MODEL_COUNT][8] = {
 	{ 45.292, 41.928, 41.727, 0.0, 40.269, 41.81, 0.0, 43.458 }	/* Model 183 */ ,
 	{ 50.031, 50.031, 50.031, 50.031, 50.031, 50.031, 50.031, 50.031 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 45.292, 41.928, 41.727, 0.0, 40.269, 41.81, 0.0, 43.458 }	/* Model 191 */
 };
 
 static const float REAL_POWER_MULTIPLIER_A2[MODEL_COUNT][8] = {
 	{ 0.08630063689870031, 0.0946, 0.1068, 0.0, 0.086, 0.0967, 0.0, 0.1088 }	/* Model 183 */ ,
 	{ 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 0.08630063689870031, 0.0946, 0.1068, 0.0, 0.086, 0.0967, 0.0, 0.1088 }	/* Model 191 */
 };
 
 static const float REAL_POWER_MULTIPLIER_B2[MODEL_COUNT][8] = {
 	{ 8.3927, 9.2393, 8.2852, 0.0, 8.301, 6.7636, 0.0, 8.2842 }	/* Model 183 */ ,
 	{ 50.031, 50.031, 50.031, 50.031, 50.031, 50.031, 50.031, 50.031 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 8.3927, 9.2393, 8.2852, 0.0, 8.301, 6.7636, 0.0, 8.2842 }	/* Model 191 */
 };
 
 static const float REAL_POWER_MULTIPLIER_A3[MODEL_COUNT][8] = {
 	{ 0.0896001146881468, 0.0991, 0.1116, 0.0, 0.0967, 0.1068, 0.0, 0.1169 }	/* Model 183 */ ,
 	{ 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127, 0.1127 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ 0.0896001146881468, 0.0991, 0.1116, 0.0, 0.0967, 0.1068, 0.0, 0.1169 }	/* Model 191 */
 };
 
 static const float REAL_POWER_MULTIPLIER_B3[MODEL_COUNT][8] = {
 	{ -31.115, -33.777, -33.826, 0.0, -59.513, -57.729, 0.0, -41.333 }	/* Model 183 */ ,
 	{ 50.031, 50.031, 50.031, 50.031, 50.031, 50.031, 50.031, 50.031 }	/* Model 190 */ ,
-	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */
+	{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }	/* Model 186 - not used, see microsol-apc.c */,
+	{ -31.115, -33.777, -33.826, 0.0, -59.513, -57.729, 0.0, -41.333 }	/* Model 191 */
 };
 
 /**
@@ -245,16 +251,16 @@ static const float REAL_POWER_MULTIPLIER_B3[MODEL_COUNT][8] = {
 static const float MAX_BATTERY_VOLTAGE[MODEL_COUNT][2] = {
 	{ 27.0, 29.5 }	/* Model 183 */ ,
 	{ 27.0, 29.5 }	/* Model 190 */ ,
-	{ 27.0, 29.5 }	/* Model 191 */ ,
-	{ 27.0, 29.5 }	/* Model 186 */
+	{ 27.0, 29.5 }	/* Model 186 */,
+	{ 27.0, 29.5 }	/* Model 191 */
 };
 
 /** Minimum battery voltage, used to estimate battery charge */
 static const float MIN_BATTERY_VOLTAGE[MODEL_COUNT] = {
 	20	/* Model 183 */ ,
 	20	/* Model 190 */ ,
-	20	/* Model 191 */ ,
-	20	/* Model 186 */
+	20	/* Model 186 */,
+	20	/* Model 191 */
 };
 
 #endif	/* INCLUDED_MICROSOL_APC_H */
