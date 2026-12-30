@@ -90,6 +90,9 @@
 /test_cgilib
 /test_cgilib.log
 /test_cgilib.trs
+/usb_reset_reconnect_utest
+/usb_reset_reconnect_utest.log
+/usb_reset_reconnect_utest.trs
 /upssched-list-timers-test
 /upssched-list-timers-test.log
 /upssched-list-timers-test.trs

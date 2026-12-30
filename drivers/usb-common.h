@@ -633,4 +633,18 @@ void nut_usb_set_interrupt_min_gap(const char *val);
 long nut_usb_set_interrupt_min_gap_default(long usec);
 void nut_usb_interrupt_done(void);
 
+#define USB_RESET_COOLDOWN_SEC_DEFAULT	60L
+#define USB_RESET_COOLDOWN_SEC_MAX	86400L
+
+void nut_usb_set_reset_on_reconnect(int enabled);
+void nut_usb_set_reset_cooldown_sec(const char *val);
+int nut_usb_reset_cooldown_ready(void);
+void nut_usb_record_reset_done(void);
+void nut_usb_set_reconnect_reset_context(int active);
+int nut_usb_is_reconnect_reset_context(void);
+void nut_usb_mark_reset_pending_settle(void);
+int nut_usb_take_reset_pending_settle(void);
+int nut_usb_reset_wait_settle(int seconds);
+int nut_usb_try_reset_and_close(usb_dev_handle **udevp);
+
 #endif /* NUT_USB_COMMON_H */

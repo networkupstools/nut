@@ -302,6 +302,30 @@ to reconnect too early, the activity sometimes led the UPS firmware to crash and
 turn off the load immediately! Setting this parameter to 30 seconds solved this
 problem (while 20 seconds were not enough).
 
+*usb_reset_on_reconnect*::
+This option is a bare flag. Omit it to disable resets, because passing a
+value stops the driver with an error. With the `libusb-1.0` backend,
+*usbhid-ups* calls `libusb_reset_device()` when reconnecting to a
+previously opened UPS after I/O stalls or exceeded
+`interrupt_pipe_no_events_tolerance`. The driver also resets that UPS when
+stalled string reads or recoverable interface-claim errors block reopen,
+such as on the Vertiv Liebert PSI5 `10af:0002` from issue #3981.
++
+The driver never resets an unverified device at startup. If the UPS is
+already wedged when the driver starts, reset the USB port externally. After
+a reset succeeds or triggers re-enumeration, the driver closes the
+invalidated handle and waits at least 2 seconds, or `waitbeforereconnect`
+when longer, before reopening. SHUT builds do not include this option, and
+the `libusb-0.1` and `winhid` backends ignore it with a warning.
+
+*usb_reset_cooldown_sec*='seconds'::
+This option sets the minimum number of seconds between resets triggered by
+`usb_reset_on_reconnect` within one driver process. The default is `60`.
+Setting `0` disables the cooldown, which may cause reset storms if the
+device stays wedged. The driver caps values above `86400` with a warning and
+stops with an error on missing or invalid values. `upsc` reports the
+configured value even when the driver caps it.
+
 INSTALLATION
 ------------
 

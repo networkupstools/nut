@@ -47,7 +47,7 @@
 #endif
 
 #define USB_DRIVER_NAME		"USB communication driver (libusb 1.0)"
-#define USB_DRIVER_VERSION	"0.57"
+#define USB_DRIVER_VERSION	"0.58"
 
 /* driver description structure */
 upsdrv_info_t comm_upsdrv_info = {
@@ -143,6 +143,255 @@ libusb_context *nut_libusb_get_context(void)
 }
 
 static void nut_libusb_close(libusb_device_handle *udev);
+static void nut_libusb_subdriver_defaults(usb_communication_subdriver_t *subdriver);
+
+#define NUT_USB_MAX_PORT_PATH	8
+
+typedef struct {
+	int		valid;
+	uint16_t	vendor_id;
+	uint16_t	product_id;
+	uint8_t		bus_num;
+	uint8_t		device_addr;
+#if (defined HAVE_LIBUSB_GET_PORT_NUMBERS) && HAVE_LIBUSB_GET_PORT_NUMBERS
+	int		port_path_len;
+	uint8_t		port_path[NUT_USB_MAX_PORT_PATH];
+#endif
+	int		has_vendor;
+	int		has_product;
+	int		has_serial;
+	char		vendor[256];
+	char		product[256];
+	char		serial[256];
+} nut_libusb_established_dev_t;
+
+static nut_libusb_established_dev_t	established_dev;
+
+static void nut_libusb_snapshot_raw_usb_identity(
+	nut_libusb_established_dev_t *dst,
+	libusb_device *device,
+	const struct libusb_device_descriptor *dev_desc,
+	const USBDevice_t *curDevice)
+{
+	memset(dst, 0, sizeof(*dst));
+	if (!device || !dev_desc) {
+		return;
+	}
+
+	dst->vendor_id = dev_desc->idVendor;
+	dst->product_id = dev_desc->idProduct;
+	dst->bus_num = libusb_get_bus_number(device);
+	dst->device_addr = libusb_get_device_address(device);
+	if (curDevice && curDevice->Vendor) {
+		snprintf(dst->vendor, sizeof(dst->vendor),
+			"%s", curDevice->Vendor);
+		dst->has_vendor = 1;
+	}
+	if (curDevice && curDevice->Product) {
+		snprintf(dst->product, sizeof(dst->product),
+			"%s", curDevice->Product);
+		dst->has_product = 1;
+	}
+	if (curDevice && curDevice->Serial) {
+		snprintf(dst->serial, sizeof(dst->serial),
+			"%s", curDevice->Serial);
+		dst->has_serial = 1;
+	}
+#if (defined HAVE_LIBUSB_GET_PORT_NUMBERS) && HAVE_LIBUSB_GET_PORT_NUMBERS
+	{
+		int	n = libusb_get_port_numbers(device,
+			dst->port_path,
+			(int)sizeof(dst->port_path));
+		if (n > 0) {
+			dst->port_path_len = n;
+		}
+	}
+	if (dst->port_path_len > 0 || dst->device_addr > 0) {
+		dst->valid = 1;
+	}
+#else
+	if (dst->device_addr > 0) {
+		dst->valid = 1;
+	}
+#endif
+}
+
+static int nut_libusb_matches_established_device(
+	libusb_device *device,
+	const struct libusb_device_descriptor *dev_desc)
+{
+	if (!established_dev.valid || !device || !dev_desc) {
+		return 0;
+	}
+
+	if (dev_desc->idVendor != established_dev.vendor_id
+	||  dev_desc->idProduct != established_dev.product_id
+	||  libusb_get_bus_number(device) != established_dev.bus_num
+	) {
+		return 0;
+	}
+
+#if (defined HAVE_LIBUSB_GET_PORT_NUMBERS) && HAVE_LIBUSB_GET_PORT_NUMBERS
+	if (established_dev.port_path_len > 0) {
+		uint8_t	port_path[NUT_USB_MAX_PORT_PATH];
+		int	n = libusb_get_port_numbers(device, port_path, (int)sizeof(port_path));
+		if (n != established_dev.port_path_len) {
+			return 0;
+		}
+		return (memcmp(port_path, established_dev.port_path, (size_t)n) == 0) ? 1 : 0;
+	}
+#endif
+
+	return (established_dev.device_addr > 0
+		&& libusb_get_device_address(device) == established_dev.device_addr) ? 1 : 0;
+}
+
+static int nut_libusb_established_device_present(libusb_device **devlist, ssize_t devcount)
+{
+	ssize_t	k;
+	struct libusb_device_descriptor	d;
+
+	for (k = 0; k < devcount; k++) {
+		if (libusb_get_device_descriptor(devlist[k], &d) == LIBUSB_SUCCESS
+		&&  nut_libusb_matches_established_device(devlist[k], &d)
+		) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int nut_libusb_is_recoverable_reset_error(int err)
+{
+	switch (err) {
+	case LIBUSB_ERROR_IO:
+	case LIBUSB_ERROR_TIMEOUT:
+	case LIBUSB_ERROR_PIPE:
+	case LIBUSB_ERROR_OVERFLOW:
+	case LIBUSB_ERROR_OTHER:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+static int nut_libusb_established_strings_stalled(
+	const USBDevice_t *curDevice,
+	int vendor_err, int product_err, int serial_err)
+{
+	if (!curDevice) {
+		return 0;
+	}
+	if (!nut_libusb_is_recoverable_reset_error(vendor_err)
+	&&  !nut_libusb_is_recoverable_reset_error(product_err)
+	&&  !nut_libusb_is_recoverable_reset_error(serial_err)
+	) {
+		return 0;
+	}
+	if (curDevice->Vendor
+	&& (!established_dev.has_vendor || strcmp(curDevice->Vendor, established_dev.vendor) != 0)
+	) {
+		return 0;
+	}
+	if (curDevice->Product
+	&& (!established_dev.has_product || strcmp(curDevice->Product, established_dev.product) != 0)
+	) {
+		return 0;
+	}
+	if (curDevice->Serial
+	&& (!established_dev.has_serial || strcmp(curDevice->Serial, established_dev.serial) != 0)
+	) {
+		return 0;
+	}
+	if ((!curDevice->Vendor && established_dev.has_vendor && !nut_libusb_is_recoverable_reset_error(vendor_err))
+	||  (!curDevice->Product && established_dev.has_product && !nut_libusb_is_recoverable_reset_error(product_err))
+	||  (!curDevice->Serial && established_dev.has_serial && !nut_libusb_is_recoverable_reset_error(serial_err))
+	) {
+		return 0;
+	}
+	return 1;
+}
+
+static int nut_libusb_probe_claim_for_reset(libusb_device_handle *udev)
+{
+	int	claim_ret;
+#if (defined HAVE_LIBUSB_DETACH_KERNEL_DRIVER) || (defined HAVE_LIBUSB_DETACH_KERNEL_DRIVER_NP)
+	int	retries = 3;
+	int	det_ret;
+
+	while ((claim_ret = libusb_claim_interface(udev, usb_subdriver.hid_rep_index)) != LIBUSB_SUCCESS) {
+		if (claim_ret == LIBUSB_ERROR_ACCESS
+		||  claim_ret == LIBUSB_ERROR_NO_DEVICE
+		||  claim_ret == LIBUSB_ERROR_NOT_FOUND
+		) {
+			break;
+		}
+# ifdef HAVE_LIBUSB_DETACH_KERNEL_DRIVER
+		det_ret = libusb_detach_kernel_driver(udev, usb_subdriver.hid_rep_index);
+# else
+		det_ret = libusb_detach_kernel_driver_np(udev, usb_subdriver.hid_rep_index);
+# endif
+		NUT_UNUSED_VARIABLE(det_ret);
+		if (retries-- <= 0) {
+			break;
+		}
+	}
+#else
+	claim_ret = libusb_claim_interface(udev, usb_subdriver.hid_rep_index);
+#endif
+	return claim_ret;
+}
+
+static int nut_libusb_handle_reconnect_claim_failure(
+	libusb_device *device,
+	const struct libusb_device_descriptor *dev_desc,
+	const USBDevice_t *curDevice,
+	libusb_device_handle **udevp,
+	struct libusb_config_descriptor **conf_descp,
+	libusb_device **devlist,
+	int is_reconnect,
+	int claim_ret)
+{
+	if (!is_reconnect
+	||  !nut_usb_is_reconnect_reset_context()
+	||  claim_ret == LIBUSB_ERROR_BUSY
+	||  claim_ret == LIBUSB_ERROR_ACCESS
+	) {
+		return 0;
+	}
+
+	if (nut_libusb_is_recoverable_reset_error(claim_ret)
+	&&  nut_usb_reset_cooldown_ready()
+	&&  nut_libusb_matches_established_device(device, dev_desc)
+	) {
+		upslogx(LOG_NOTICE,
+			"Can't claim matched USB device [%04x:%04x] on reconnect (%s), attempting USB reset",
+			curDevice->VendorID, curDevice->ProductID,
+			libusb_strerror((enum libusb_error)claim_ret));
+		if (!nut_usb_try_reset_and_close(udevp)) {
+			nut_libusb_close(*udevp);
+			*udevp = NULL;
+		}
+	} else {
+		upsdebugx(1,
+			"Can't claim USB device [%04x:%04x]@%d/%d/%d during reconnect (%s); will retry",
+			curDevice->VendorID, curDevice->ProductID,
+			usb_subdriver.usb_config_index,
+			usb_subdriver.hid_rep_index,
+			usb_subdriver.hid_desc_index,
+			libusb_strerror((enum libusb_error)claim_ret));
+		nut_libusb_close(*udevp);
+		*udevp = NULL;
+	}
+
+	if (conf_descp && *conf_descp) {
+		libusb_free_config_descriptor(*conf_descp);
+		*conf_descp = NULL;
+	}
+	nut_libusb_subdriver_defaults(&usb_subdriver);
+	libusb_free_device_list(devlist, 1);
+	return 1;
+}
 
 /*! Add USB-related driver variables with addvar() and dstate_setinfo().
  * This removes some code duplication across the USB drivers.
@@ -301,7 +550,7 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 	 * want the rdlen vars signed - so taking a wider type */
 	int32_t rdlen1, rdlen2, rdlens[2]; /* report descriptor length, method 1+2, then an array to iterate them (if both) in chosen order */
 	USBDeviceMatcher_t *m;
-	libusb_device **devlist;
+	libusb_device **devlist = NULL;
 	ssize_t	devcount = 0;
 	size_t	devnum;
 	struct libusb_device_descriptor dev_desc;
@@ -321,6 +570,11 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 	int count_open_EACCESS = 0;
 	int count_open_errors = 0;
 	int count_open_attempts = 0;
+	int vendor_err = 0;
+	int product_err = 0;
+	int serial_err = 0;
+	int claim_ret = LIBUSB_SUCCESS;
+	nut_libusb_established_dev_t raw_usb_identity;
 
 	/* report descriptor */
 	unsigned char	rdbuf[MAX_REPORT_SIZE];
@@ -404,13 +658,21 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 #endif
 
 	devcount = libusb_get_device_list(nut_usb_ctx, &devlist);
+	if (devcount < 0) {
+		upsdebugx(1, "%s: libusb_get_device_list failed: %s",
+			__func__, libusb_strerror((enum libusb_error)devcount));
+		*udevp = NULL;
+		return -1;
+	}
 
-	/* devcount may be < 0, loop will get skipped;
-	 * its SSIZE_MAX < SIZE_MAX for devnum */
 	for (devnum = 0; (ssize_t)devnum < devcount; devnum++) {
 		/* int		if_claimed = 0; */
 		libusb_device	*device = devlist[devnum];
 
+		conf_desc = NULL;
+		vendor_err = 0;
+		product_err = 0;
+		serial_err = 0;
 		count_open_attempts++;
 		libusb_get_device_descriptor(device, &dev_desc);
 		upsdebugx(2, "Checking device %" PRIuSIZE " of %" PRIiSIZE " (%04X/%04X)",
@@ -517,6 +779,9 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 					fatal_with_errno(EXIT_FAILURE, "Out of memory");
 				}
 			} else {
+				if (ret < 0) {
+					vendor_err = ret;
+				}
 				upsdebugx(1, "%s: get Manufacturer string failed", __func__);
 			}
 		}
@@ -531,6 +796,9 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 					fatal_with_errno(EXIT_FAILURE, "Out of memory");
 				}
 			} else {
+				if (ret < 0) {
+					product_err = ret;
+				}
 				upsdebugx(1, "%s: get Product string failed", __func__);
 			}
 		}
@@ -545,6 +813,9 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 					fatal_with_errno(EXIT_FAILURE, "Out of memory");
 				}
 			} else {
+				if (ret < 0) {
+					serial_err = ret;
+				}
 				upsdebugx(1, "%s: get Serial Number string failed", __func__);
 			}
 		}
@@ -571,6 +842,32 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 		for (m = matcher; m; m=m->next) {
 			ret = matches(m, curDevice);
 			if (ret==0) {
+				if (!callback
+				&&  nut_usb_is_reconnect_reset_context()
+				&&  nut_libusb_matches_established_device(device, &dev_desc)
+				&&  nut_libusb_established_strings_stalled(curDevice, vendor_err, product_err, serial_err)
+				&&  nut_usb_reset_cooldown_ready()
+				) {
+					claim_ret = nut_libusb_probe_claim_for_reset(udev);
+					if (claim_ret == LIBUSB_SUCCESS
+					||  nut_libusb_is_recoverable_reset_error(claim_ret)
+					) {
+						upslogx(LOG_NOTICE,
+							"Previously opened USB device [%04x:%04x] failed string reads on reconnect, attempting USB reset",
+							curDevice->VendorID, curDevice->ProductID);
+						if (!nut_usb_try_reset_and_close(udevp)) {
+							goto next_device;
+						}
+						udev = NULL;
+						nut_libusb_subdriver_defaults(&usb_subdriver);
+						libusb_free_device_list(devlist, 1);
+						return -1;
+					}
+					upsdebugx(2,
+						"Previously opened USB device [%04x:%04x] failed string reads on reconnect; skipping reset (claim=%s)",
+						curDevice->VendorID, curDevice->ProductID,
+						libusb_strerror((enum libusb_error)claim_ret));
+				}
 				upsdebugx(2, "Device does not match - skipping");
 				goto next_device;
 			} else if (ret==-1) {
@@ -596,15 +893,32 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 		 * that the device is not what we want. */
 		upsdebugx(2, "Device matches");
 
+		if (!callback
+		&&  nut_usb_is_reconnect_reset_context()
+		&&  established_dev.valid
+		&&  !established_dev.has_serial
+		&&  !testvar("allow_duplicates")
+		&&  !nut_libusb_matches_established_device(device, &dev_desc)
+		&&  nut_libusb_established_device_present(devlist, devcount)
+		) {
+			upsdebugx(2, "Skipping ambiguous serial-less device [%04x:%04x] while established device is still present",
+				curDevice->VendorID, curDevice->ProductID);
+			goto next_device;
+		}
+
+		nut_libusb_snapshot_raw_usb_identity(&raw_usb_identity, device, &dev_desc, curDevice);
+
 		upsdebugx(2, "Reading configuration descriptor %d of %d",
 			usb_subdriver.usb_config_index+1, dev_desc.bNumConfigurations);
 		ret = libusb_get_config_descriptor(device,
 			(uint8_t)usb_subdriver.usb_config_index,
 			&conf_desc);
 		/*ret = libusb_get_active_config_descriptor(device, &conf_desc);*/
-		if (ret < 0)
+		if (ret < 0) {
+			conf_desc = NULL;
 			upsdebugx(2, "result: %i (%s)",
 				ret, libusb_strerror((enum libusb_error)ret));
+		}
 
 		/* Now we have matched the device we wanted. Claim it. */
 
@@ -644,11 +958,11 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 # endif	/* WIN32 */
 
 		retries = 3;
-		while ((ret = libusb_claim_interface(udev, usb_subdriver.hid_rep_index)) != LIBUSB_SUCCESS) {
+		while ((claim_ret = libusb_claim_interface(udev, usb_subdriver.hid_rep_index)) != LIBUSB_SUCCESS) {
 			upsdebugx(2, "failed to claim USB device: %s",
-				libusb_strerror((enum libusb_error)ret));
+				libusb_strerror((enum libusb_error)claim_ret));
 
-			if (ret == LIBUSB_ERROR_BUSY && testvar("allow_duplicates")) {
+			if (claim_ret == LIBUSB_ERROR_BUSY && testvar("allow_duplicates")) {
 				upsdebugx(2, "Configured to allow_duplicates so looking for another similar device");
 				goto next_device;
 			}
@@ -673,7 +987,18 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 				continue;
 			}
 
-			libusb_free_config_descriptor(conf_desc);
+			if (nut_libusb_handle_reconnect_claim_failure(
+				device, &dev_desc, curDevice, udevp, &conf_desc,
+				devlist, (callback == NULL), claim_ret)
+			) {
+				udev = NULL;
+				return -1;
+			}
+
+			if (conf_desc) {
+				libusb_free_config_descriptor(conf_desc);
+				conf_desc = NULL;
+			}
 			libusb_free_device_list(devlist, 1);
 			fatalx(EXIT_FAILURE,
 				"Can't claim USB device [%04x:%04x]@%d/%d/%d: %s",
@@ -681,16 +1006,27 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 				usb_subdriver.usb_config_index,
 				usb_subdriver.hid_rep_index,
 				usb_subdriver.hid_desc_index,
-				libusb_strerror((enum libusb_error)ret));
+				libusb_strerror((enum libusb_error)claim_ret));
 		}
 #else
-		if ((ret = libusb_claim_interface(udev, usb_subdriver.hid_rep_index)) != LIBUSB_SUCCESS ) {
-			if (ret == LIBUSB_ERROR_BUSY && testvar("allow_duplicates")) {
+		if ((claim_ret = libusb_claim_interface(udev, usb_subdriver.hid_rep_index)) != LIBUSB_SUCCESS ) {
+			if (claim_ret == LIBUSB_ERROR_BUSY && testvar("allow_duplicates")) {
 				upsdebugx(2, "Configured to allow_duplicates so looking for another similar device");
 				goto next_device;
 			}
 
-			libusb_free_config_descriptor(conf_desc);
+			if (nut_libusb_handle_reconnect_claim_failure(
+				device, &dev_desc, curDevice, udevp, &conf_desc,
+				devlist, (callback == NULL), claim_ret)
+			) {
+				udev = NULL;
+				return -1;
+			}
+
+			if (conf_desc) {
+				libusb_free_config_descriptor(conf_desc);
+				conf_desc = NULL;
+			}
 			libusb_free_device_list(devlist, 1);
 			fatalx(EXIT_FAILURE,
 				"Can't claim USB device [%04x:%04x]@%d/%d/%d: %s",
@@ -698,7 +1034,7 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 				usb_subdriver.usb_config_index,
 				usb_subdriver.hid_rep_index,
 				usb_subdriver.hid_desc_index,
-				libusb_strerror((enum libusb_error)ret));
+				libusb_strerror((enum libusb_error)claim_ret));
 		}
 #endif
 		/* if_claimed = 1; */
@@ -712,7 +1048,11 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 		 * by several sub-drivers, differing by vendor/model strings)?
 		 */
 		if (!callback) {
-			libusb_free_config_descriptor(conf_desc);
+			established_dev = raw_usb_identity;
+			if (conf_desc) {
+				libusb_free_config_descriptor(conf_desc);
+				conf_desc = NULL;
+			}
 			libusb_free_device_list(devlist, 1);
 			return 1;
 		}
@@ -780,6 +1120,7 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 
 		/* we can now free the config descriptor */
 		libusb_free_config_descriptor(conf_desc);
+		conf_desc = NULL;
 
 		if (rdlen2 < -1) {
 			upsdebugx(2, "Warning: HID descriptor, method 2 failed");
@@ -930,6 +1271,7 @@ static int nut_libusb_open(libusb_device_handle **udevp,
 			usb_subdriver.hid_ep_out
 			);
 
+		established_dev = raw_usb_identity;
 		fflush(stdout);
 		libusb_free_device_list(devlist, 1);
 
@@ -1302,6 +1644,41 @@ static int nut_libusb_get_interrupt(
 	}
 
 	return nut_libusb_strerror(ret, __func__);
+}
+
+int nut_usb_try_reset_and_close(libusb_device_handle **udevp)
+{
+	int	ret;
+
+	if (!udevp || !*udevp || !nut_usb_reset_cooldown_ready()) {
+		return 0;
+	}
+
+	ret = libusb_reset_device(*udevp);
+	if (ret == LIBUSB_SUCCESS) {
+		upslogx(LOG_INFO, "%s: USB device reset succeeded", __func__);
+		nut_usb_record_reset_done();
+		nut_usb_mark_reset_pending_settle();
+	} else if (ret == LIBUSB_ERROR_NOT_FOUND) {
+		upslogx(LOG_INFO,
+			"%s: USB device handle no longer valid after reset; "
+			"device must be reopened (%s)",
+			__func__, libusb_strerror((enum libusb_error)ret));
+		nut_usb_record_reset_done();
+		nut_usb_mark_reset_pending_settle();
+	} else if (ret == LIBUSB_ERROR_NO_DEVICE) {
+		upslogx(LOG_WARNING,
+			"%s: USB device disappeared during reset (%s)",
+			__func__, libusb_strerror((enum libusb_error)ret));
+	} else {
+		upslogx(LOG_WARNING, "%s: libusb_reset_device failed: %s",
+			__func__, libusb_strerror((enum libusb_error)ret));
+		nut_usb_record_reset_done();
+	}
+
+	nut_libusb_close(*udevp);
+	*udevp = NULL;
+	return 1;
 }
 
 static void nut_libusb_close(libusb_device_handle *udev)

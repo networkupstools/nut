@@ -29,7 +29,7 @@
  */
 
 #define DRIVER_NAME	"Generic HID driver"
-#define DRIVER_VERSION	"0.77"
+#define DRIVER_VERSION	"0.78"
 
 #define HU_VAR_WAITBEFORERECONNECT "waitbeforereconnect"
 
@@ -144,6 +144,7 @@ static HIDDeviceMatcher_t *subdriver_matcher = NULL;
 #if !((defined SHUT_MODE) && SHUT_MODE)
 static HIDDeviceMatcher_t *exact_matcher = NULL;
 static HIDDeviceMatcher_t *regex_matcher = NULL;
+static int reconnect_reset_eligible = 0;
 #endif	/* !SHUT_MODE => USB */
 static int pollfreq = DEFAULT_POLLFREQ;
 static unsigned ups_status = 0;
@@ -1430,6 +1431,12 @@ void upsdrv_makevartable(void)
 		"Number of bytes to read from interrupt pipe");
 	addvar(VAR_VALUE, HU_VAR_WAITBEFORERECONNECT,
 		"Seconds to wait before trying to reconnect");
+	addvar(VAR_FLAG, "usb_reset_on_reconnect",
+		"Issue a rate-limited USB device reset when reconnecting after "
+		"I/O stalls (libusb-1.0 only; default: off)");
+	addvar(VAR_VALUE, "usb_reset_cooldown_sec",
+		"Minimum time in seconds between USB device resets performed by "
+		"usb_reset_on_reconnect (default 60)");
 
 #else	/* SHUT_MODE */
 	addvar(VAR_VALUE, "notification",
@@ -1468,6 +1475,9 @@ void upsdrv_updateinfo(void)
 
 		maylog = may_log_reconnect_trying(1);
 		reconnect_trying(RECONNECT_TRYING);
+		if (exit_flag != 0) {
+			return;
+		}
 		upsdebugx(1, "Got to reconnect!");
 		if (use_interrupt_pipe == TRUE && interrupt_pipe_EIO_count > 0 && maylog) {
 			upsdebugx(0, "Reconnecting. If you saw \"nut_libusb_get_interrupt: Input/Output Error\" "
@@ -1513,7 +1523,10 @@ void upsdrv_updateinfo(void)
 			if (interrupt_pipe_no_events_tolerance >= 0
 			 && interrupt_pipe_no_events_tolerance < interrupt_pipe_no_events_count
 			) {
-				goto fallthrough_reconnect;
+#if !((defined SHUT_MODE) && SHUT_MODE)
+				reconnect_reset_eligible = 1;
+#endif
+				goto do_reconnect;
 			}
 			break;
 #if WITH_LIBUSB_0_1 /* limit to libusb 0.1 implementation */
@@ -1527,6 +1540,10 @@ void upsdrv_updateinfo(void)
 		case LIBUSB_ERROR_NOT_FOUND: /* No such file or directory */
 		case LIBUSB_ERROR_NO_MEM:    /* Insufficient memory */
 		fallthrough_reconnect:
+#if !((defined SHUT_MODE) && SHUT_MODE)
+			reconnect_reset_eligible = 0;
+#endif
+		do_reconnect:
 			/* Uh oh, got to reconnect! */
 			/* Not accounting just yet with reconnect_trying(RECONNECT_TRYING),
 			 * to avoid off-by-one counter errors */
@@ -1539,6 +1556,9 @@ void upsdrv_updateinfo(void)
 			 * to avoid off-by-one counter errors */
 			dstate_setinfo("driver.state", "reconnect.trying");
 			interrupt_pipe_EIO_count++;
+#if !((defined SHUT_MODE) && SHUT_MODE)
+			reconnect_reset_eligible = 1;
+#endif
 			hd = NULL;
 			return;
 		default:
@@ -1822,6 +1842,35 @@ void upsdrv_initups(void)
 	}
 	comm_driver = &usb_subdriver;
 # endif	/* WIN32 */
+
+	if (testvar("usb_reset_on_reconnect")) {
+		if (getval("usb_reset_on_reconnect") != NULL) {
+			fatalx(EXIT_FAILURE,
+				"usb_reset_on_reconnect is a bare flag and does not take a value "
+				"(omit it to disable)");
+		}
+		if (comm_driver != &usb_subdriver) {
+			upslogx(LOG_WARNING,
+				"usb_reset_on_reconnect is only supported with the libusb-1.0 backend; "
+				"ignoring option");
+		} else {
+# if (defined WITH_LIBUSB_1_0) && WITH_LIBUSB_1_0
+			nut_usb_set_reset_on_reconnect(1);
+# else
+			upslogx(LOG_WARNING,
+				"usb_reset_on_reconnect is only supported with the libusb-1.0 backend; "
+				"ignoring option");
+# endif
+		}
+	}
+	if (testvar("usb_reset_cooldown_sec")) {
+		val = getval("usb_reset_cooldown_sec");
+		if (val == NULL) {
+			fatalx(EXIT_FAILURE,
+				"usb_reset_cooldown_sec requires a numeric value in seconds");
+		}
+		nut_usb_set_reset_cooldown_sec(val);
+	}
 
 	transport_backend = dstate_getinfo("driver.version.usb");
 # ifdef WIN32
@@ -2510,6 +2559,9 @@ static bool_t hid_ups_walk(walkmode_t mode)
 			/* Uh oh, got to reconnect! */
 			/* Not accounting just yet with reconnect_trying(RECONNECT_TRYING),
 			 * to avoid off-by-one counter errors */
+#if !((defined SHUT_MODE) && SHUT_MODE)
+			reconnect_reset_eligible = 0;
+#endif
 			dstate_setinfo("driver.state", "reconnect.trying");
 			hd = NULL;
 			return FALSE;
@@ -2623,6 +2675,9 @@ static bool_t hid_ups_walk(walkmode_t mode)
 		upsdebugx(1, "Got zero successful data polls - device may be disconnected");
 		/* Not accounting just yet with reconnect_trying(RECONNECT_TRYING),
 		 * to avoid off-by-one counter errors */
+#if !((defined SHUT_MODE) && SHUT_MODE)
+		reconnect_reset_eligible = 1;
+#endif
 		dstate_setinfo("driver.state", "reconnect.trying");
 		hd = NULL;
 		return FALSE;
@@ -2651,29 +2706,69 @@ static int reconnect_ups(void)
 	if (udev == HID_DEV_HANDLE_CLOSED) {
 		upsdebugx(4, "Not closing comm_driver previous handle: already closed");
 	} else {
-		upsdebugx(4, "Closing comm_driver previous handle");
-		comm_driver->close_dev(udev);
-		udev = HID_DEV_HANDLE_CLOSED;
+#if !((defined SHUT_MODE) && SHUT_MODE)
+		if (comm_driver == &usb_subdriver
+		&&  reconnect_reset_eligible
+		&&  nut_usb_reset_cooldown_ready()
+		) {
+			upslogx(LOG_NOTICE, "Resetting USB device before reconnect");
+			if (!nut_usb_try_reset_and_close(&udev)) {
+				comm_driver->close_dev(udev);
+			}
+			udev = HID_DEV_HANDLE_CLOSED;
+		} else
+#endif
+		{
+			upsdebugx(4, "Closing comm_driver previous handle");
+			comm_driver->close_dev(udev);
+			udev = HID_DEV_HANDLE_CLOSED;
+		}
 	}
+
+#if !((defined SHUT_MODE) && SHUT_MODE)
+	if (nut_usb_take_reset_pending_settle() && wait_before_reconnect < 2) {
+		wait_before_reconnect = 2;
+	}
+#endif
 
 	upsdebugx(4, "===================================================================");
 	if (wait_before_reconnect > 0 ) {
 		upsdebugx(4, " device has been disconnected, trying to reconnect in %i seconds", wait_before_reconnect);
+#if !((defined SHUT_MODE) && SHUT_MODE)
+		if (nut_usb_reset_wait_settle(wait_before_reconnect) != 0) {
+			upsdebugx(1, "Reconnect wait interrupted by exit signal");
+			return 0;
+		}
+#else
 		sleep(wait_before_reconnect);
+#endif
 		upsdebugx(4, " trying to reconnect");
 	} else {
 		upsdebugx(4, " device has been disconnected, try to reconnect");
 	}
 	upsdebugx(4, "===================================================================");
 
+#if !((defined SHUT_MODE) && SHUT_MODE)
+	if (exit_flag != 0) {
+		return 0;
+	}
+	nut_usb_set_reconnect_reset_context((comm_driver == &usb_subdriver) ? 1 : 0);
+#endif
+
 	upsdebugx(4, "Opening comm_driver ...");
 	ret = comm_driver->open_dev(&udev, &curDevice, subdriver_matcher, NULL);
+#if !((defined SHUT_MODE) && SHUT_MODE)
+	nut_usb_set_reconnect_reset_context(0);
+#endif
 	upsdebugx(4, "Opening comm_driver returns ret=%i", ret);
 	if (ret > 0) {
 		/* NOTE: Not calling reconnect_trying() counters/loggers here,
 		 * as our caller upsdrv_updateinfo() does it. Notably, it will
 		 * "RECONNECT_UPDATEINFO" just after this success before handing
 		 * off the data to ultimate consumers. */
+#if !((defined SHUT_MODE) && SHUT_MODE)
+		reconnect_reset_eligible = 0;
+#endif
 		upsdebugx(0, "Device has been reconnected");
 		dstate_setinfo("driver.state", "quiet");
 		return 1;
