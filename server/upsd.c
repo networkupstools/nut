@@ -36,6 +36,8 @@
 #ifndef WIN32
 # include <sys/un.h>
 # include <sys/socket.h>
+# include <netinet/in.h>
+# include <netinet/tcp.h>
 # include <netdb.h>
 
 # ifdef HAVE_SYS_SIGNAL_H
@@ -899,6 +901,24 @@ static void client_connect(stype_t *server)
 	if (fd < 0) {
 		return;
 	}
+
+#ifdef TCP_NODELAY
+	/* Replies are sent one line at a time (sendback).  With Nagle's
+	 * algorithm enabled, every line after the first waits until the
+	 * client acknowledges the first.  On the same host or across a LAN,
+	 * the client's delayed ACK can then turn a request that should take
+	 * well under a millisecond into one that takes over 40 ms.
+	 */
+	{
+		int	one = 1;
+
+		if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY,
+			(void *)&one, sizeof(one)) != 0) {
+			upsdebug_with_errno(1, "%s: setsockopt TCP_NODELAY",
+				__func__);
+		}
+	}
+#endif	/* TCP_NODELAY */
 
 	client = (nut_ctype_t*)xcalloc(1, sizeof(*client));
 
