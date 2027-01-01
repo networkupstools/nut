@@ -1574,6 +1574,7 @@ public:
 	Settable<std::string>    notifyMessages[NOTIFY_TYPE_MAX];
 
 	struct Monitor {
+		// An empty hostname represents a bare UPS name (implicit localhost).
 		std::string upsname, hostname;
 		uint16_t port;
 		unsigned int powerValue;

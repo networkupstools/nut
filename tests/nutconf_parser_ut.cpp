@@ -54,6 +54,7 @@ class NutConfTest : public CppUnit::TestFixture
 		CPPUNIT_TEST( testGenericConfigParser );
 		CPPUNIT_TEST( testUpsmonConfigParser );
 		CPPUNIT_TEST( testMonitorRoles );
+		CPPUNIT_TEST( testMonitorDestinations );
 		CPPUNIT_TEST( testNutConfConfigParser );
 		CPPUNIT_TEST( testUpsdConfigParser );
 	CPPUNIT_TEST_SUITE_END();
@@ -74,6 +75,7 @@ public:
 	void testGenericConfigParser();
 	void testUpsmonConfigParser();
 	void testMonitorRoles();
+	void testMonitorDestinations();
 	void testNutConfConfigParser();
 	void testUpsdConfigParser();
 };
@@ -666,6 +668,50 @@ void NutConfTest::testMonitorRoles()
 			+ (entry.primary ? "primary\n" : "secondary\n");
 		CPPUNIT_ASSERT_EQUAL_MESSAGE(entry.role, expected, saved);
 	}
+}
+
+
+void NutConfTest::testMonitorDestinations()
+{
+	// upsmon distinguishes these names even when their endpoints coincide.
+	const std::string input =
+		"MONITOR rack 2 fixture dummy primary\n"
+		"MONITOR rack@localhost 1 fixture dummy secondary\n"
+		"MONITOR rack@rack 3 fixture dummy primary\n"
+		"MONITOR \"v6@[::1]:4555\" 1 fixture dummy secondary\n"
+		"MONITOR remote@server:4555 4 fixture dummy secondary\n";
+	UpsmonConfiguration conf;
+	conf.parseFromString(input);
+	CPPUNIT_ASSERT_EQUAL(size_t(5), conf.monitors.size());
+	CPPUNIT_ASSERT_EQUAL(std::string("rack"), conf.monitors.front().upsname);
+	CPPUNIT_ASSERT(conf.monitors.front().hostname.empty());
+	CPPUNIT_ASSERT_EQUAL(std::string("server"), conf.monitors.back().hostname);
+	CPPUNIT_ASSERT_EQUAL(uint16_t(4555), conf.monitors.back().port);
+
+	NutMemory stream;
+	std::string saved;
+	CPPUNIT_ASSERT(conf.writeTo(stream));
+	CPPUNIT_ASSERT_EQUAL(NutStream::NUTS_OK, stream.getString(saved));
+	CPPUNIT_ASSERT_EQUAL(input, saved);
+
+	// An invalid entry must not become a valid local monitor.
+	for (const auto &system : {"rack@", "rack:4555"}) {
+		UpsmonConfiguration invalid;
+		CPPUNIT_ASSERT_THROW(invalid.parseFromString(std::string("MONITOR ") + system
+			+ " 1 fixture dummy primary\n"), std::invalid_argument);
+	}
+
+	// Valid in upsmon, but the nutconf lexer splits the unquoted address.
+	// Refuse a lossy rewrite. The quoted form above must keep working.
+	UpsmonConfiguration unquoted;
+	CPPUNIT_ASSERT_THROW(unquoted.parseFromString(
+		"MONITOR v6@[::1]:4555 1 fixture dummy primary\n"), std::invalid_argument);
+
+	NutMemory invalid;
+	conf.monitors.front().port = 4555;
+	CPPUNIT_ASSERT(!conf.writeTo(invalid));
+	CPPUNIT_ASSERT_EQUAL(NutStream::NUTS_OK, invalid.getString(saved));
+	CPPUNIT_ASSERT(saved.empty());
 }
 
 

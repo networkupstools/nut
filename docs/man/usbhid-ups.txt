@@ -480,6 +480,34 @@ For example, for CPS PR1000LCDRTXL2U model, the only allowed values are
 `[60,55,50,45,40,35,30,25,20]` and in some cases, your UPS may effectively
 not support a value of 10 for the `battery.charge.low` setting.
 
+UGREEN US3000: runtime, low battery and shutdown
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The following was observed on UGREEN US3000 units (USB ID `2b89:ffff`)
+handled by the `ugreen-hid` subdriver.
+
+The `battery.runtime` value is not measured by the device. On battery, the
+firmware reports the battery charge percentage multiplied by 9 (seconds),
+regardless of the load; on mains it reports "unknown", which the subdriver
+does not publish. With a light load the real run time can be several times
+longer than reported. Do not base shutdown decisions on `battery.runtime`
+or `battery.runtime.low` with these devices.
+
+The device was not seen to raise the low battery (`LB`) status. To have NUT
+declare a low battery, set `ignorelb` together with
+`override.battery.charge.low` (see linkman:ups.conf[5]) to a charge
+percentage that leaves enough time for your systems to shut down.
+Alternatively, shut down after a fixed time on battery, using a timer in
+linkman:upssched[8].
+
+The device accepts the shutdown commands, and the shutdown delay counts
+down, but it was not seen to switch its output off and on again. After
+`shutdown.return` (or a "killpower" request) the load may therefore stay
+powered, and a system which has halted will not be restarted by the UPS
+when mains power returns. If you need systems to start again unattended,
+arrange that by other means, such as an RTC wake alarm. As advised in the
+"Unattended shutdowns" section above, test this with your own setup.
+
 HISTORY
 -------
 
