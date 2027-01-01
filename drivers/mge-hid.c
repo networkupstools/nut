@@ -143,6 +143,7 @@ typedef enum {
 		MGE_PULSAR_M_3000,
 		MGE_PULSAR_M_3000_XL,
 	EATON_5P = 0x500,			/* Eaton 5P / 5PX / 5SC series; possibly 5S also */
+	EATON_5E_G2 = 0x600,
 	EATON_9E = 0x900			/* Eaton 9E entry-level / 9SX / 9PX series */
 } models_type_t;
 
@@ -717,6 +718,7 @@ static const char *mge_battery_voltage_fun(double value)
 	{
 	case MGE_EVOLUTION:
 	case MGE_PULSAR_M:
+	case EATON_5E_G2:
 	case EATON_5P:
 	case EATON_9E:	/* Presumably per https://github.com/networkupstools/nut/issues/1925#issuecomment-1562342854 */
 		break;
@@ -1758,6 +1760,7 @@ typedef struct {
  */
 static models_name_t mge_model_names [] =
 {
+	{ "Eaton 5E", "1600 G2", EATON_5E_G2, NULL },
 	/* Ellipse models */
 	{ "ELLIPSE", "300", MGE_DEFAULT_OFFLINE, "ellipse 300" },
 	{ "ELLIPSE", "500", MGE_DEFAULT_OFFLINE, "ellipse 500" },
