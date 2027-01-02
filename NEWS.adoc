@@ -816,6 +816,11 @@ https://github.com/networkupstools/nut/milestone/13
       an initialization failure with certain UPS models (e.g., SVC
       VP-1250-LCD) that return a 7-byte report instead of the standard 6 bytes,
       allowing the Megatec payload to be successfully reconstructed. [PR #3485]
+    * Fixed `armac` subdriver for devices with a 6-byte interrupt endpoint
+      (e.g. Armac O/850F/LCD, `0925:1234`, `UPS USB MON V1.4`), where the
+      8-byte reads introduced above fail with an overflow. Such an error now
+      makes the driver switch to 6-byte reads (and back, if those overflow).
+      Devices which do not report an overflow are not affected. [PR #3990]
     * Added an `omron` USB subdriver and an `omron` protocol subdriver for
       the OMRON BN150T, and registered its USB ID `0590:00b7`. The transport
       uses a 16-byte HID Output report and validates transfer and reply
