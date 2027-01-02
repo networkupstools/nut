@@ -58,7 +58,7 @@
 #	define DRIVER_NAME	"Generic Q* Serial driver"
 #endif	/* QX_USB */
 
-#define DRIVER_VERSION	"0.59"
+#define DRIVER_VERSION	"0.60"
 
 #ifdef QX_SERIAL
 #	include "serial.h"
@@ -2648,6 +2648,13 @@ static void load_armac_endpoint_cache(void)
  */
 #define ARMAC_READ_SIZE_FOR_CONTROL 8
 #define ARMAC_READ_SIZE_FOR_INTERRUPT 64
+/* Some "UPS USB MON V1.4" bridges have a 6-byte endpoint, where an 8-byte
+ * request fails with LIBUSB_ERROR_OVERFLOW and the data is lost. Such an error
+ * switches to the other size for the next reads. Devices which work with the
+ * larger request are not affected, and a stray overflow can not leave them with
+ * the smaller one: if that overflows too, the larger one is used again. */
+#define ARMAC_READ_SIZE_FOR_CONTROL_SMALL 6
+static int	armac_control_read_size = ARMAC_READ_SIZE_FOR_CONTROL;
 /* V-1000F returns LIBUSB_ERROR_OVERFLOW when asked for 8 bytes. */
 #define RICHCOMM_SVC_READ_SIZE_FOR_CONTROL 6
 
@@ -2714,6 +2721,16 @@ static int	richcomm_svc_initialize(void)
 	return 1;
 }
 
+static void	armac_switch_read_size(void)
+{
+	int	old_size = armac_control_read_size;
+
+	armac_control_read_size = (old_size == ARMAC_READ_SIZE_FOR_CONTROL)
+		? ARMAC_READ_SIZE_FOR_CONTROL_SMALL : ARMAC_READ_SIZE_FOR_CONTROL;
+	upsdebugx(2, "armac: overflow reading %d bytes, trying %d from now on",
+		old_size, armac_control_read_size);
+}
+
 static int	armac_command_internal(const char *cmd, size_t cmdlen, char *buf, size_t buflen, bool_t use_richcomm_svc)
 {
 	char	tmpbuf[ARMAC_READ_SIZE_FOR_INTERRUPT];
@@ -2723,7 +2740,7 @@ static int	armac_command_internal(const char *cmd, size_t cmdlen, char *buf, siz
 	const size_t	cmddatalen = cmdstrlen >= cmdlen ? cmdlen : cmdstrlen + 1;	/* Amount of useful/valid data bytes in cmd string (max=cmdlen, or length of cmd+'\0' if the string is short enough) */
 	const size_t	tmplen = cmddatalen > sizeof(tmpbuf) ? sizeof(tmpbuf) : cmddatalen;	/* How much of cmd[] we can copy into tmp[] so it fits (and remains useful), including the terminating '\0' */
 	bool_t	use_interrupt = FALSE;
-	int	read_size = use_richcomm_svc ? RICHCOMM_SVC_READ_SIZE_FOR_CONTROL : ARMAC_READ_SIZE_FOR_CONTROL;
+	int	read_size = use_richcomm_svc ? RICHCOMM_SVC_READ_SIZE_FOR_CONTROL : armac_control_read_size;
 
 	/* UPS ignores (doesn't echo back) unsupported commands which makes
 	 * the initialization long. List commands tested to be unsupported:
@@ -2801,6 +2818,11 @@ static int	armac_command_internal(const char *cmd, size_t cmdlen, char *buf, siz
 		for (i = 0; i < 10; i++) {
 			ret = usb_interrupt_read(udev, 0x81,
 				(usb_ctrl_charbuf)tmpbuf, read_size, 100);
+			if (ret == LIBUSB_ERROR_OVERFLOW && !use_interrupt && !use_richcomm_svc) {
+				armac_switch_read_size();
+				read_size = armac_control_read_size;
+				continue;
+			}
 			if (ret <= 0) {
 				/* Timeout - buffer is clean. */
 				break;
@@ -2855,6 +2877,24 @@ static int	armac_command_internal(const char *cmd, size_t cmdlen, char *buf, siz
 				"interrupt read error: %s (%d)",
 				ret ? nut_usb_strerror(ret) : "timeout",
 				ret);
+			if (ret == LIBUSB_ERROR_OVERFLOW && !use_interrupt && !use_richcomm_svc) {
+				armac_switch_read_size();
+
+				/* This reply is lost. Read out the rest of it (often 1 byte per
+				 * report), so it does not mix with the reply to the next command.
+				 * Do not repeat the command here: it may be more than a query. */
+				for (i = 0; i < 64; i++) {
+					if (usb_interrupt_read(udev, 0x81, (usb_ctrl_charbuf)tmpbuf,
+						armac_control_read_size, 100) <= 0
+					) {
+						break;
+					}
+					if ((tmpbuf[0] & 0x3f) == 0 || memchr(tmpbuf + 1, '\r', 5)) {
+						/* Idle report, or the end of the reply */
+						break;
+					}
+				}
+			}
 			return ret < 0 ? ret : (int)bufpos;
 		}
 
